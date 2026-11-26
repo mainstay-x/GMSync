@@ -67,6 +67,10 @@
 /* Fotos */
 .gm-gallery-group h3 { margin: 6px 0 10px; font: 600 15px "Space Grotesk", sans-serif; }
 .gm-gallery-group h3 small { color: var(--muted); font: 400 11px "Inter", sans-serif; }
+.gm-failed-group { margin-bottom: 18px; }
+.gm-failed-group h3 { margin: 6px 0 10px; font: 600 15px "Space Grotesk", sans-serif; }
+.gm-failed-group h3 small { color: var(--muted); font: 400 11px "Inter", sans-serif; }
+.gm-failed { cursor: default; }
 .gm-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-bottom: 22px; }
 .gm-photo { display: grid; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); overflow: hidden; text-align: left; cursor: pointer; }
 .gm-photo:hover { border-color: var(--line-strong); box-shadow: var(--shadow); }

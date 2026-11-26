@@ -1,4 +1,4 @@
-/* ObraFlow Control — protótipo funcional sem backend */
+/* GMSync — gestão de obras (versão beta) */
 const ANALYSIS_DATE = new Date("2026-07-23T12:00:00");
 const STORAGE_KEY = "obraflow-control-v1";
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -9,7 +9,9 @@ const NAV = [
   ["dashboard", "⌂", "Dashboard"], ["lancamentos", "✉", "Lançamentos"], ["obras", "▦", "Obras"], ["cronogramas", "≡", "Cronogramas"],
   ["curva", "⌁", "Curva S"], ["diario", "☷", "Diário de Obra"], ["financeiro", "◇", "Financeiro"],
   ["documentos", "▤", "Documentos"], ["relatorios", "▧", "Relatórios"], ["configuracoes", "⚙", "Configurações"]
-];
+].filter(([id]) => !["cronogramas", "curva", "documentos", "relatorios"].includes(id));
+// Telas sem dados reais, ocultas na versão beta (menu e abas da obra).
+const BETA_HIDDEN_TABS = ["curve", "schedule", "documents", "report"];
 
 const DEMO = {
   dataRevision: 3,
@@ -175,7 +177,7 @@ function dashboard() {
   const cs=state.projects.map(calc), totalBudget=state.projects.reduce((s,p)=>s+p.budget,0), totalCost=state.projects.reduce((s,p)=>s+p.cost,0);
   const avg=state.projects.reduce((s,p)=>s+p.actual,0)/state.projects.length, delayed=cs.filter(c=>c.spi<1).length, critical=alerts().filter(a=>a.level==="high").length;
   return `
-    <div class="section-head"><div><h2>${greeting()}, Gerson</h2><p>Indicadores consolidados em 23 de julho de 2026.</p></div><div class="actions"><button class="secondary-btn" data-action="report">Exportar relatório</button><button class="primary-btn" data-action="new-project">+ Nova obra</button></div></div>
+    <div class="section-head"><div><h2>${greeting()}, Gerson</h2><p>Indicadores consolidados em 23 de julho de 2026.</p></div><div class="actions"><button class="primary-btn" data-action="new-project">+ Nova obra</button></div></div>
     <section class="kpi-grid">
       ${kpi("Obras ativas",state.projects.length,"Todas em execução","▦")}
       ${kpi("Valor contratado",money.format(totalBudget),"Portfólio consolidado","◇")}
@@ -210,7 +212,8 @@ function renderProjectResults(items) {
 }
 function projectPage() {
   const p=project(), c=calc(p); setPage(p.name,"DETALHES DA OBRA");
-  const tabs=[["overview","Visão geral"],["curve","Curva S"],["schedule","Cronograma"],["finance","Financeiro"],["diary","Diário"],["documents","Documentos"],["report","Relatórios"]];
+  const tabs=[["overview","Visão geral"],["curve","Curva S"],["schedule","Cronograma"],["finance","Financeiro"],["diary","Diário"],["documents","Documentos"],["report","Relatórios"]].filter(([id])=>!BETA_HIDDEN_TABS.includes(id));
+  if(BETA_HIDDEN_TABS.includes(projectTab)) projectTab="overview";
   let content={overview:projectOverview,curve:curveView,schedule:scheduleView,finance:financeView,diary:diaryView,documents:documentsView,report:reportView}[projectTab](p);
   return `<div class="project-hero"><div><span class="eyebrow">${p.client}</span><h2>${p.name}</h2><p>${p.location} · Responsável: ${p.manager}</p></div><div class="actions">${statusBadge(c.status)}<button class="secondary-btn" data-action="edit-project">Editar</button><button class="ghost-btn" data-action="duplicate-project">Duplicar</button><button class="ghost-btn danger-btn" data-action="delete-project">Excluir</button></div></div>
   <div class="metric-strip">${metric("Orçamento",money.format(p.budget))}${metric("Planejado",p.planned+"%")}${metric("Realizado",p.actual+"%",c.variance>=0?"delta-up":"delta-down")}${metric("SPI",number.format(c.spi))}${metric("CPI",number.format(c.cpi))}${metric("Dias restantes",c.remaining)}${metric("Conclusão projetada",dateFmt.format(c.projectedEnd))}</div>
@@ -219,7 +222,7 @@ function projectPage() {
 function metric(label,value,klass="") { return `<div class="metric"><span>${label}</span><strong class="${klass}">${value}</strong></div>`; }
 function projectOverview(p) {
   const c=calc(p);
-  return `<div class="grid-2"><div class="panel"><div class="panel-head"><div><h3>Curva de desempenho</h3><p>Evolução física acumulada</p></div><button class="ghost-btn" data-tab="curve">Explorar curva</button></div><div class="panel-body"><div class="chart-wrap"><canvas id="mainChart"></canvas></div></div></div>
+  return `<div class="grid-2"><div class="panel"><div class="panel-head"><div><h3>Curva de desempenho</h3><p>Evolução física acumulada</p></div></div><div class="panel-body"><div class="chart-wrap"><canvas id="mainChart"></canvas></div></div></div>
   <div class="panel"><div class="panel-head"><div><h3>Valor agregado</h3><p>Indicadores em 23/07/2026</p></div></div><div class="panel-body"><div class="ranking-list">${[
     ["PV · Valor planejado",money.format(c.pv)],["EV · Valor agregado",money.format(c.ev)],["AC · Custo real",money.format(c.ac)],["Variação de custo",money.format(c.costVariance)],["EAC · Custo final",money.format(c.eac)],["Prazo consumido",number.format(c.consumed)+"%"]
   ].map((x,i)=>`<div class="ranking-item"><span class="rank">${i+1}</span><strong>${x[0]}</strong><span>${x[1]}</span></div>`).join("")}</div></div></div></div>
@@ -374,7 +377,7 @@ function presentation() {
     ["RELATÓRIO EXECUTIVO","Da operação à diretoria, sem retrabalho","Curva S, riscos, projeções e ações recomendadas reunidos em um relatório pronto para decisão.",[["1 clique","geração"],["PDF","pronto para reunião"],["Local","dados persistentes"]]]
   ];
   const s=slides[presentationStep];
-  document.querySelector("#presentation").innerHTML=`<div class="presentation-stage"><div class="presentation-top"><strong>ObraFlow Control</strong><span>${presentationStep+1} / ${slides.length}</span></div><div class="presentation-progress"><span style="width:${(presentationStep+1)/slides.length*100}%"></span></div><div class="slide"><div class="slide-inner"><span class="eyebrow">${s[0]}</span><h2>${s[1]}</h2><p>${s[2]}</p><div class="slide-stats">${s[3].map(x=>`<div class="slide-stat"><strong>${x[0]}</strong><span>${x[1]}</span></div>`).join("")}</div></div></div><div class="presentation-nav"><button class="secondary-btn" id="presExit">Sair da apresentação</button><div class="actions"><button class="secondary-btn" id="presPrev" ${presentationStep===0?"disabled":""}>Anterior</button><button class="primary-btn" id="presNext">${presentationStep===slides.length-1?"Concluir":"Próximo"}</button></div></div></div>`;
+  document.querySelector("#presentation").innerHTML=`<div class="presentation-stage"><div class="presentation-top"><strong>GMSync</strong><span>${presentationStep+1} / ${slides.length}</span></div><div class="presentation-progress"><span style="width:${(presentationStep+1)/slides.length*100}%"></span></div><div class="slide"><div class="slide-inner"><span class="eyebrow">${s[0]}</span><h2>${s[1]}</h2><p>${s[2]}</p><div class="slide-stats">${s[3].map(x=>`<div class="slide-stat"><strong>${x[0]}</strong><span>${x[1]}</span></div>`).join("")}</div></div></div><div class="presentation-nav"><button class="secondary-btn" id="presExit">Sair da apresentação</button><div class="actions"><button class="secondary-btn" id="presPrev" ${presentationStep===0?"disabled":""}>Anterior</button><button class="primary-btn" id="presNext">${presentationStep===slides.length-1?"Concluir":"Próximo"}</button></div></div></div>`;
   document.querySelector("#presExit").onclick=()=>document.querySelector("#presentation").hidden=true;
   document.querySelector("#presPrev").onclick=()=>{presentationStep=Math.max(0,presentationStep-1);presentation();};
   document.querySelector("#presNext").onclick=()=>{if(presentationStep===slides.length-1){document.querySelector("#presentation").hidden=true;presentationStep=0;}else{presentationStep++;presentation();}};
@@ -415,7 +418,7 @@ document.querySelector("#loginForm").onsubmit = async e => {
     else localStorage.removeItem("obraflow-remember-login");
     document.querySelector("#loginError").hidden = true;
     showApplication();
-    toast(`${greeting()}. Bem-vindo ao ObraFlow.`);
+    toast(`${greeting()}. Bem-vindo ao GMSync.`);
   } else {
     document.querySelector("#loginError").hidden = false;
     document.querySelector("#loginPassword").select();

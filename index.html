@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#292b2c">
-  <title>ObraFlow Control | Gestão de obras</title>
-  <meta name="description" content="Controle físico, financeiro e operacional de obras com Curva S e valor agregado.">
+  <title>GMSync Beta | Gestão de obras</title>
+  <meta name="description" content="GMSync: gestão de obras com lançamentos recebidos pelo WhatsApp.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -22,22 +22,22 @@
         <div><strong>A&M Incorporações</strong><span>GESTÃO E ENGENHARIA</span></div>
       </div>
       <div class="login-copy">
-        <span class="eyebrow">OBRAFLOW CONTROL</span>
+        <span class="eyebrow">GMSYNC · BETA</span>
         <h1>Cada obra,<br>um novo <strong>resultado.</strong></h1>
         <p>Prazo, custo e execução.<br>Uma visão completa das suas obras.</p>
       </div>
       <div class="login-highlights">
-        <span>Curva S e valor agregado</span>
+        <span>Lançamentos pelo WhatsApp</span>
         <span>Indicadores em tempo real</span>
         <span>Decisões baseadas em dados</span>
       </div>
-      <small>© 2026 A&M Incorporações. Ambiente de demonstração.</small>
+      <small>© 2026 A&M Incorporações. GMSync, versão beta.</small>
     </div>
     <div class="login-access">
       <form class="login-card" id="loginForm">
         <div class="login-mobile-brand">
           <img src="assets/logo-am-incorporacoes.png" alt="">
-          <strong>ObraFlow Control</strong>
+          <strong>GMSync Beta</strong>
         </div>
         <span class="eyebrow">ACESSO RESTRITO</span>
         <h2>Bem-vindo de volta</h2>
@@ -52,7 +52,7 @@
           <div class="login-input"><span>◇</span><input id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="Digite sua senha" required><button type="button" class="password-toggle" id="passwordToggle" aria-label="Mostrar senha">◉</button></div>
         </div>
         <label class="remember"><input type="checkbox" name="remember"> Manter conectado neste dispositivo</label>
-        <button class="login-submit" type="submit">Entrar no ObraFlow <span>→</span></button>
+        <button class="login-submit" type="submit">Entrar no GMSync <span>→</span></button>
         <div class="demo-access" id="demoAccess"><strong>Acesso de demonstração</strong><span>Usuário: <b>gerson</b> · Senha: <b>1234</b></span></div>
       </form>
     </div>
@@ -62,7 +62,7 @@
     <aside class="sidebar" id="sidebar">
       <div class="brand">
         <div class="brand-mark brand-logo"><img src="assets/logo-am-incorporacoes.png" alt="A&M Incorporações"></div>
-        <div class="brand-copy"><strong>ObraFlow</strong><span>CONTROL</span></div>
+        <div class="brand-copy"><strong>GMSync</strong><span>BETA</span></div>
         <button class="icon-btn sidebar-toggle" id="sidebarToggle" aria-label="Recolher menu">‹</button>
       </div>
       <nav class="nav" id="mainNav" aria-label="Navegação principal"></nav>
@@ -79,7 +79,7 @@
         <div class="top-actions">
           <label class="search global-search"><span>⌕</span><input id="globalSearch" type="search" placeholder="Pesquisar obras, clientes..."></label>
           <button class="icon-btn notification-btn" id="notificationsBtn" aria-label="Notificações">♢<span id="notificationCount">0</span></button>
-          <button class="presentation-btn" id="presentationBtn"><span>▶</span> Modo apresentação</button>
+          <button class="presentation-btn" id="presentationBtn" hidden><span>▶</span> Modo apresentação</button>
           <button class="profile-btn" id="profileBtn" title="Clique para sair"><span class="avatar"><img src="assets/gerson.jpeg" alt="Foto de Gerson Marçola"></span><span class="profile-copy"><strong>Gerson Marçola</strong><small>Gestor de projetos</small></span><span>⌄</span></button>
         </div>
       </header>
@@ -90,7 +90,7 @@
   <div class="mobile-nav" id="mobileNav"></div>
   <div class="modal-backdrop" id="modalBackdrop" hidden></div>
   <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
-    <div class="modal-head"><div><span class="eyebrow">OBRAFLOW CONTROL</span><h2 id="modalTitle">Modal</h2></div><button class="icon-btn" id="modalClose" aria-label="Fechar">×</button></div>
+    <div class="modal-head"><div><span class="eyebrow">GMSYNC</span><h2 id="modalTitle">Modal</h2></div><button class="icon-btn" id="modalClose" aria-label="Fechar">×</button></div>
     <div class="modal-body" id="modalBody"></div>
   </div>
   <div class="toast-region" id="toastRegion" aria-live="polite"></div>

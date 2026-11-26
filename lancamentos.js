@@ -60,8 +60,17 @@ window.GMUI = (function () {
     return `<option value="">${esc(emptyLabel)}</option>` +
       rows.map((row) => `<option value="${esc(row.id)}" ${row.id === selected ? "selected" : ""}>${esc(row.name)}</option>`).join("");
   }
-  function pendingCount() {
+  const STATUS = {
+    error: "Erro na leitura",
+    awaiting_transcription: "Áudio aguardando transcrição",
+    pending: "Não foi lida",
+  };
+  const MESSAGE_TYPES = { text: "texto", image: "foto", audio: "áudio", document: "documento", video: "vídeo" };
+  function reviewCount() {
     return D.cache ? D.cache.entries.filter((entry) => entry.needs_review).length : 0;
+  }
+  function pendingCount() {
+    return D.cache ? reviewCount() + (D.cache.messages || []).length : 0;
   }
 
   /** Garante os dados carregados; enquanto carrega, devolve a tela de espera. */
@@ -140,6 +149,27 @@ window.GMUI = (function () {
     </button>`;
   }
 
+  function messageCard(message) {
+    const sender = nameOf("senders", message.sender_id);
+    const text = message.transcript || message.body;
+    return `<div class="gm-entry review gm-failed">
+      <span class="gm-kind kind-other" aria-hidden="true">!</span>
+      <span class="gm-entry-main">
+        <strong>${esc(STATUS[message.process_status] || message.process_status)}${text ? ": " + esc(text.slice(0, 120)) : ""}</strong>
+        <small>Mensagem (${esc(MESSAGE_TYPES[message.type] || message.type)})${sender ? " de " + esc(sender) : ""} · ${when(message.created_at)}</small>
+        ${message.process_error ? `<span class="gm-chips"><span class="gm-chip warn">${esc(message.process_error)}</span></span>` : ""}
+      </span>
+      <span class="gm-entry-side">${D.remote ? `<button class="secondary-btn" data-gm="reprocess" data-id="${esc(message.id)}">Ler de novo</button>` : `<small class="gm-muted">Ler de novo: só com o banco ligado</small>`}</span>
+    </div>`;
+  }
+
+  function failedSection() {
+    const messages = D.cache.messages || [];
+    if (!messages.length) return "";
+    return `<div class="gm-failed-group"><h3>Mensagens que não viraram lançamento <small>${messages.length}</small></h3>
+      <div class="gm-list">${messages.map(messageCard).join("")}</div></div>`;
+  }
+
   function inboxTab() {
     const q = ui.q.trim().toLowerCase();
     const list = D.cache.entries.filter((entry) =>
@@ -147,7 +177,7 @@ window.GMUI = (function () {
       (!q || (entry.summary + " " + (entry.text_content || "")).toLowerCase().includes(q)));
     const pending = pendingCount();
     let emptyText = "Nenhum lançamento encontrado com esses filtros.";
-    if (ui.onlyReview && !pending) emptyText = "Tudo conferido. Não há lançamentos esperando revisão.";
+    if (ui.onlyReview && !reviewCount()) emptyText = "Tudo conferido. Não há lançamentos esperando revisão.";
     return `<div class="gm-hint">
         <strong>Como funciona</strong>
         <span>A equipe envia foto da nota, áudio ou foto da obra pelo WhatsApp. O sistema lê, lança na obra e mostra aqui. O que ficou com dúvida aparece em <b>Para revisar</b>: abra, corrija o que estiver marcado e salve.</span>
@@ -162,6 +192,7 @@ window.GMUI = (function () {
         <label class="search"><span>⌕</span><input data-gm-filter="q" type="search" placeholder="Buscar no resumo ou no texto" value="${esc(ui.q)}"></label>
         <button class="primary-btn" data-gm="new">+ Novo lançamento</button>
       </div>
+      ${ui.onlyReview ? failedSection() : ""}
       <div class="gm-list" id="gmList">${list.length ? list.map(entryCard).join("") : `<div class="panel"><div class="empty">${emptyText}</div></div>`}</div>`;
   }
 
@@ -333,6 +364,7 @@ window.GMUI = (function () {
         <div class="login-error" id="gmDraftError" role="alert" ${draft.error ? "" : "hidden"}>${esc(draft.error || "")}</div>
         <div class="gm-actions">
           ${draft.isNew ? "" : `<button type="button" class="ghost-btn danger-btn" data-gm="entry-delete">Excluir</button>`}
+          ${entry.message_id && D.remote ? `<button type="button" class="ghost-btn" data-gm="entry-reprocess">Ler a mensagem de novo</button>` : ""}
           <span class="gm-spacer"></span>
           ${entry.needs_review ? `<button type="button" class="secondary-btn" data-gm="entry-save" data-id="keep">Salvar e revisar depois</button>` : ""}
           <button type="button" class="primary-btn" data-gm="entry-save" data-id="confirm">${entry.needs_review ? "Está certo — salvar" : "Salvar"}</button>
@@ -413,6 +445,20 @@ window.GMUI = (function () {
     closeModal();
     renderNav();
     render();
+  }
+
+  async function reprocess(messageId, button) {
+    if (button) { button.disabled = true; button.textContent = "Lendo…"; }
+    try {
+      const result = await D.reprocess(messageId);
+      if (result && result.ok) toast("Mensagem lida de novo e lançada.");
+      else toast("A mensagem continua sem lançamento: " + ((result && result.process_error) || "veja o motivo na lista."));
+      return true;
+    } catch (error) {
+      toast("Não foi possível ler de novo: " + error.message);
+      if (button) { button.disabled = false; button.textContent = "Ler de novo"; }
+      return false;
+    }
   }
 
   // ------------------------------------------------------------------ cadastros
@@ -562,6 +608,15 @@ window.GMUI = (function () {
     if (action === "labor-add") { draft.labor.push({ team_id: null, team_heard: null, description: "", amount: null, days: null }); return renderDraft(); }
     if (action === "labor-remove") { draft.labor.splice(Number(id), 1); return renderDraft(); }
     if (action === "entry-save") return saveDraft(id === "confirm");
+    if (action === "reprocess") {
+      if (await reprocess(id, el)) { renderNav(); render(); }
+      return;
+    }
+    if (action === "entry-reprocess") {
+      if (!confirm("Ler a mensagem de novo? O lançamento é refeito pela leitura automática e as correções feitas à mão nele são perdidas.")) return;
+      if (await reprocess(draft.entry.message_id, el)) closeEntry();
+      return;
+    }
     if (action === "entry-delete") {
       if (!confirm("Excluir este lançamento? Os itens e valores dele também são apagados. Não dá para desfazer.")) return;
       if (await guarded(() => D.remove("entries", draft.entry.id), "Lançamento excluído.")) closeEntry();

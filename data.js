@@ -9,6 +9,7 @@ window.GMData = (function () {
   const LOGIN_DOMAIN = "gmsync.mainstay-x.com.br";
   const DEMO_KEY = "gmsync-lancamentos-demo-v1";
   const BUCKET = "gmsync-whatsapp";
+  const STUCK_MS = 15 * 60 * 1000; // mensagem "pending" há mais tempo que isso ficou sem leitura
 
   const TABLES = {
     projects: "gmsync_projects",
@@ -27,7 +28,7 @@ window.GMData = (function () {
   let cache = null;
 
   function empty() {
-    return { projects: [], categories: [], teams: [], senders: [], entries: [], purchases: [], items: [], labor: [] };
+    return { projects: [], categories: [], teams: [], senders: [], entries: [], purchases: [], items: [], labor: [], messages: [] };
   }
   function uid() {
     return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
@@ -124,6 +125,13 @@ window.GMData = (function () {
         { id: uid(), entry_id: E[1], team_id: null, team_heard: "Tonho do telhado", description: "2 diárias", amount: null, days: 2 },
         { id: uid(), entry_id: E[4], team_id: T.gesso, team_heard: null, description: "Forro do 2º andar", amount: 540, days: 3 },
       ],
+      messages: [
+        {
+          id: uid(), sender_id: S.gerson, type: "image", body: "nota do eletricista", transcript: null,
+          media_path: placeholder("Foto da nota", "#f0e4e4"), process_status: "error",
+          process_error: "Limite de uso do Claude atingido; reprocessar depois.", created_at: ago(1),
+        },
+      ],
     };
   }
 
@@ -168,7 +176,17 @@ window.GMData = (function () {
         .order("created_at", { ascending: false })
         .limit(500),
     ]);
+    const stuckBefore = new Date(Date.now() - STUCK_MS).toISOString();
+    const messages = await client
+      .from("gmsync_whatsapp_messages")
+      .select("id, sender_id, type, body, transcript, media_path, process_status, process_error, created_at")
+      .eq("direction", "in")
+      .or(`process_status.in.(error,awaiting_transcription),and(process_status.eq.pending,created_at.lt.${stuckBefore})`)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    fail(messages.error);
     const next = empty();
+    next.messages = messages.data;
     lists.forEach((result, index) => {
       fail(result.error);
       next[simple[index]] = result.data;
@@ -262,6 +280,19 @@ window.GMData = (function () {
     return result.error ? null : result.data.signedUrl;
   }
 
+  /** Pede ao servidor para ler de novo uma mensagem do WhatsApp e recarrega os dados. */
+  async function reprocess(messageId) {
+    if (!remote) throw new Error("Ler de novo só funciona com o banco de dados ligado.");
+    const result = await client.functions.invoke("gmsync-process", { body: { message_id: messageId } });
+    if (result.error) {
+      let detail = result.error.message;
+      try { detail = (await result.error.context.json()).error || detail; } catch (_error) { /* sem corpo */ }
+      throw new Error(detail);
+    }
+    await load();
+    return result.data;
+  }
+
   async function signIn(username, password) {
     await ready;
     const email = `${String(username).trim().toLowerCase()}@${LOGIN_DOMAIN}`;
@@ -286,6 +317,6 @@ window.GMData = (function () {
   return {
     remote,
     get cache() { return cache; },
-    load, save, replaceChildren, remove, mediaUrl, signIn, signOut, hasSession, resetDemo,
+    load, save, replaceChildren, remove, mediaUrl, reprocess, signIn, signOut, hasSession, resetDemo,
   };
 })();

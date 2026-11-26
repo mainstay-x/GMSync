@@ -12,12 +12,12 @@ Nada é compartilhado com o COREX: número, conta do WhatsApp, app da Meta e pro
 | `supabase/functions/gmsync-whatsapp-send` | Envia texto dentro da janela de 24 horas (uso interno) |
 | `supabase/functions/_shared/process.ts` | Leitura por IA (Claude): transforma cada mensagem em lançamento |
 | `supabase/functions/_shared/transcribe.ts` | Transcrição de áudio (OpenAI, único uso dela no GMSync) |
-| `supabase/functions/gmsync-process` | Reprocessa uma mensagem já recebida (uso interno) |
+| `supabase/functions/gmsync-process` | Reprocessa uma mensagem já recebida (chave service_role ou login de administrador; usado pelo botão "Ler de novo") |
 | `sql/002-obras-lancamentos.sql` | Obras, categorias, equipes, lançamentos, itens de nota, mão de obra e permissões |
 | `tools/create_admin.ts` | Cria um login de administrador |
 | `supabase/config.toml` | Publica as funções sem exigir token do Supabase |
 
-Ainda não existe: telas do GMSync ligadas ao banco (obras, financeiro, cadastros, revisão), tela de login e envio de modelos aprovados.
+Ainda não existe: Dashboard, Obras, Financeiro e Diário ligados ao banco, e envio de modelos aprovados.
 
 ## Como uma mensagem vira lançamento
 
@@ -57,7 +57,16 @@ As cinco categorias iniciais já são criadas pelo SQL: Material bruto, Acabamen
 
 Para ligar o site ao banco, preencher `supabaseUrl` e `supabaseAnonKey` em `config.js` (Supabase › Project Settings › API). A partir daí o login passa a ser o do Supabase.
 
-As telas antigas do protótipo (Dashboard, Obras, Cronogramas, Curva S, Financeiro, Diário, Documentos, Relatórios) continuam com os dados de demonstração próprios e ainda não leem os lançamentos.
+As telas antigas do protótipo (Dashboard, Obras, Financeiro, Diário) continuam com os dados de demonstração próprios e ainda não leem os lançamentos. Na versão beta, Cronogramas, Curva S, Documentos, Relatórios e o Modo apresentação ficam ocultos.
+
+## Revisão
+
+Em Lançamentos › Caixa de entrada › Para revisar aparecem:
+
+- os lançamentos com `needs_review`: abrir, corrigir o que estiver marcado e salvar com "Está certo — salvar" (limpa `needs_review` e `review_reasons`);
+- as mensagens que não viraram lançamento: `process_status` igual a `error` ou `awaiting_transcription`, ou `pending` há mais de 15 minutos, com o motivo e o botão "Ler de novo".
+
+"Ler de novo" chama `gmsync-process` com o login do administrador. No detalhe de um lançamento que veio do WhatsApp, "Ler a mensagem de novo" refaz o lançamento e descarta as correções feitas à mão nele. Os dois botões só funcionam com o banco ligado.
 
 ## Acesso
 
@@ -73,7 +82,7 @@ SUPABASE_URL=https://REFERENCIA.supabase.co SUPABASE_SERVICE_ROLE_KEY=... deno r
 
 Só números cadastrados em `gmsync_whatsapp_senders` e com `active = true` enviam dados ao sistema. Mensagem de outro número é descartada sem gravar o conteúdo.
 
-Enquanto a tela de cadastro não existe, o cadastro é feito no SQL Editor:
+O cadastro é feito em Configurações › Números de WhatsApp, ou no SQL Editor:
 
 ```sql
 insert into public.gmsync_whatsapp_senders (phone, name) values ('5521999998888', 'Nome');
@@ -102,6 +111,8 @@ supabase functions deploy gmsync-whatsapp-webhook
 supabase functions deploy gmsync-whatsapp-send
 supabase functions deploy gmsync-process
 ```
+
+Depois de mudar `gmsync-process`, publicar de novo com o mesmo comando.
 
 O endereço do webhook fica:
 `https://REFERENCIA_DO_PROJETO.supabase.co/functions/v1/gmsync-whatsapp-webhook`
