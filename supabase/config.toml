@@ -6,6 +6,6 @@ verify_jwt = false
 [functions.gmsync-whatsapp-send]
 verify_jwt = false
 
-# Reprocessamento: confere a chave service_role por conta própria.
+# Reprocessamento: confere a chave service_role ou o login de administrador por conta própria.
 [functions.gmsync-process]
 verify_jwt = false
