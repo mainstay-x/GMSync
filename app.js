@@ -119,7 +119,7 @@ function saveState(message) {
   if (message) toast(message);
 }
 function slug(v) { return String(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "-"); }
-function fmtDate(v) { return dateFmt.format(new Date(v + "T12:00:00")); }
+function fmtDate(v) { return v ? dateFmt.format(new Date(v + "T12:00:00")) : "—"; }
 function daysBetween(a,b) { return Math.ceil((new Date(b+"T12:00:00") - new Date(a+"T12:00:00")) / 86400000); }
 function clamp(n,min=0,max=100) { return Math.min(max, Math.max(min, Number(n)||0)); }
 function greeting() {
@@ -132,10 +132,11 @@ function project(id=selectedProjectId) { return state.projects.find(p => p.id ==
 function calc(p) {
   const pv = p.budget * p.planned / 100, ev = p.budget * p.actual / 100, ac = p.cost;
   const spi = pv ? ev / pv : 1, cpi = ac ? ev / ac : 1, eac = cpi ? p.budget / cpi : p.budget;
-  const duration = daysBetween(p.start,p.end), consumed = clamp(daysBetween(p.start,"2026-07-23")/duration*100);
-  const remaining = Math.max(0, daysBetween("2026-07-23",p.end));
+  const dated = Boolean(p.start && p.end); // obra cadastrada sem prazo ainda
+  const duration = dated ? daysBetween(p.start,p.end) : 0, consumed = dated && duration ? clamp(daysBetween(p.start,"2026-07-23")/duration*100) : 0;
+  const remaining = dated ? Math.max(0, daysBetween("2026-07-23",p.end)) : 0;
   const delay = spi < 1 ? Math.round((1/spi-1) * remaining) : 0;
-  const projectedEnd = new Date(new Date(p.end+"T12:00:00").getTime()+delay*86400000);
+  const projectedEnd = dated ? new Date(new Date(p.end+"T12:00:00").getTime()+delay*86400000) : null;
   let status = "Saudável";
   if (spi < .9 && cpi < .9) status = "Crítica";
   else if (cpi < .9) status = "Risco financeiro";
@@ -152,8 +153,10 @@ function alerts() {
     if (c.cpi < .9) out.push({level:"high", project:p.name, text:`CPI em ${number.format(c.cpi)}: custo acima do valor produzido.`, action:"Revisar contratos, produtividade e compras."});
     if (p.cost > c.pv) out.push({level:"medium", project:p.name, text:"Custo realizado superior ao valor planejado acumulado.", action:"Validar medições e compromissos financeiros."});
     if (c.delay > 0) out.push({level:c.delay>30?"high":"medium", project:p.name, text:`Conclusão projetada ${c.delay} dias após o contrato.`, action:"Simular reforço de equipe e jornadas adicionais."});
+    const pend = GMWizard.pending(p);
+    if (pend.min.length || pend.plan.length) out.push({level:"medium", project:p.name, text:`Cadastro com ${pend.min.length + pend.plan.length} pendência(s) para a Curva S e o controle da obra.`, action:"Completar o cadastro do empreendimento."});
     const weight = p.activities.reduce((s,a)=>s+Number(a[6]),0);
-    if (weight !== 100) out.push({level:"high", project:p.name, text:`Pesos do cronograma totalizam ${weight}%.`, action:"Ajustar pesos para totalizar 100%."});
+    if (p.activities.length && weight !== 100) out.push({level:"high", project:p.name, text:`Pesos do cronograma totalizam ${weight}%.`, action:"Ajustar pesos para totalizar 100%."});
     p.activities.forEach(a => {
       if (!a[3]) out.push({level:"medium", project:p.name, text:`Atividade “${a[1]}” sem responsável.`, action:"Designar responsável."});
       if (new Date(a[5]) < ANALYSIS_DATE && a[8] < 100) out.push({level:"medium", project:p.name, text:`Atividade vencida: ${a[1]} (${a[8]}%).`, action:"Atualizar plano de conclusão."});
@@ -182,7 +185,7 @@ function dashboard() {
   const cs=state.projects.map(calc), totalBudget=state.projects.reduce((s,p)=>s+p.budget,0), totalCost=state.projects.reduce((s,p)=>s+p.cost,0);
   const avg=state.projects.reduce((s,p)=>s+p.actual,0)/state.projects.length, delayed=cs.filter(c=>c.spi<1).length, critical=alerts().filter(a=>a.level==="high").length;
   return `
-    <div class="section-head"><div><h2>${greeting()}, Gerson</h2><p>Indicadores consolidados em 23 de julho de 2026.</p></div><div class="actions"><button class="primary-btn" data-action="new-project">+ Nova obra</button></div></div>
+    <div class="section-head"><div><h2>${greeting()}, Gerson</h2><p>Indicadores consolidados em 23 de julho de 2026.</p></div><div class="actions"><button class="primary-btn" data-action="new-project">+ Novo empreendimento</button></div></div>
     <section class="kpi-grid">
       ${kpi("Obras ativas",state.projects.length,"Todas em execução","▦")}
       ${kpi("Valor contratado",money.format(totalBudget),"Portfólio consolidado","◇")}
@@ -207,13 +210,13 @@ function projectTable(projects) {
 function alertItems(items) { return items.length ? items.map(a=>`<div class="alert-item ${a.level}"><span class="alert-sign">${a.level==="high"?"!":"i"}</span><div><strong>${a.project}</strong><p>${a.text}</p></div></div>`).join("") : `<div class="empty">Nenhum alerta no momento.</div>`; }
 function obras() {
   setPage("Obras","PORTFÓLIO");
-  return `<div class="section-head"><div><h2>Portfólio de obras</h2><p>Gerencie desempenho, responsáveis e marcos contratuais.</p></div><div class="actions"><div class="view-toggle"><button data-view="cards" class="${projectView==="cards"?"active":""}">▦ Cards</button><button data-view="table" class="${projectView==="table"?"active":""}">☷ Tabela</button></div><button class="primary-btn" data-action="new-project">+ Nova obra</button></div></div>
+  return `<div class="section-head"><div><h2>Portfólio de obras</h2><p>Gerencie desempenho, responsáveis e marcos contratuais.</p></div><div class="actions"><div class="view-toggle"><button data-view="cards" class="${projectView==="cards"?"active":""}">▦ Cards</button><button data-view="table" class="${projectView==="table"?"active":""}">☷ Tabela</button></div><button class="primary-btn" data-action="new-project">+ Novo empreendimento</button></div></div>
   <div class="filter-row"><label class="search"><span>⌕</span><input id="projectSearch" placeholder="Nome, cliente ou responsável"></label><select id="statusFilter"><option value="">Todas as situações</option>${["Saudável","Atenção","Atrasada","Risco financeiro","Crítica"].map(s=>`<option>${s}</option>`)}</select></div>
   <div id="projectResults">${renderProjectResults(state.projects)}</div>`;
 }
 function renderProjectResults(items) {
   if(projectView==="table") return `<div class="panel table-wrap">${projectTable(items)}</div>`;
-  return `<div class="cards-grid">${items.map(p=>{const c=calc(p);return `<article class="project-card" data-open-project="${p.id}"><div class="project-card-head"><div><h3>${p.name}</h3><p>${p.client} · ${p.location}</p></div>${statusBadge(c.status)}</div><div class="project-meta"><div><span>Responsável</span><strong>${p.manager}</strong></div><div><span>Orçamento</span><strong>${money.format(p.budget)}</strong></div><div><span>Término</span><strong>${fmtDate(p.end)}</strong></div><div><span>Desvio físico</span><strong class="${c.variance>=0?"delta-up":"delta-down"}">${c.variance>0?"+":""}${number.format(c.variance)} p.p.</strong></div></div><div class="project-progress">${progress(p.actual,p.planned)}<strong>${p.actual}%</strong></div></article>`}).join("")}</div>`;
+  return `<div class="cards-grid">${items.map(p=>{const c=calc(p);return `<article class="project-card" data-open-project="${p.id}"><div class="project-card-head"><div><h3>${p.name}</h3><p>${p.client} · ${p.location}</p></div>${statusBadge(c.status)}</div><div class="project-meta"><div><span>Responsável</span><strong>${p.manager}</strong></div><div><span>Orçamento</span><strong>${money.format(p.budget)}</strong></div><div><span>Término</span><strong>${fmtDate(p.end)}</strong></div><div><span>Desvio físico</span><strong class="${c.variance>=0?"delta-up":"delta-down"}">${c.variance>0?"+":""}${number.format(c.variance)} p.p.</strong></div></div><div class="project-progress">${progress(p.actual,p.planned)}<strong>${p.actual}%</strong></div>${pendingChip(p)}</article>`}).join("")}</div>`;
 }
 function projectPage() {
   const p=project(), c=calc(p); setPage(p.name,"DETALHES DA OBRA");
@@ -221,8 +224,17 @@ function projectPage() {
   if(BETA_HIDDEN_TABS.includes(projectTab)) projectTab="overview";
   let content={overview:projectOverview,curve:curveView,schedule:scheduleView,finance:financeView,diary:diaryView,documents:documentsView,report:reportView}[projectTab](p);
   return `<div class="project-hero"><div><span class="eyebrow">${p.client}</span><h2>${p.name}</h2><p>${p.location} · Responsável: ${p.manager}</p></div><div class="actions">${statusBadge(c.status)}<button class="secondary-btn" data-action="edit-project">Editar</button><button class="ghost-btn" data-action="duplicate-project">Duplicar</button><button class="ghost-btn danger-btn" data-action="delete-project">Excluir</button></div></div>
-  <div class="metric-strip">${metric("Orçamento",money.format(p.budget))}${metric("Planejado",p.planned+"%")}${metric("Realizado",p.actual+"%",c.variance>=0?"delta-up":"delta-down")}${metric("SPI",number.format(c.spi))}${metric("CPI",number.format(c.cpi))}${metric("Dias restantes",c.remaining)}${metric("Conclusão projetada",dateFmt.format(c.projectedEnd))}</div>
+  <div class="metric-strip">${metric("Orçamento",money.format(p.budget))}${metric("Planejado",p.planned+"%")}${metric("Realizado",p.actual+"%",c.variance>=0?"delta-up":"delta-down")}${metric("SPI",number.format(c.spi))}${metric("CPI",number.format(c.cpi))}${metric("Dias restantes",c.remaining)}${metric("Conclusão projetada",c.projectedEnd?dateFmt.format(c.projectedEnd):"—")}</div>
+  ${pendingBanner(p)}
   <div class="tabs">${tabs.map(([id,label])=>`<button class="tab ${projectTab===id?"active":""}" data-tab="${id}">${label}</button>`).join("")}</div>${content}`;
+}
+function pendingCount(p) { const x=GMWizard.pending(p); return x.min.length+x.plan.length; }
+function pendingChip(p) { const k=pendingCount(p); return k?`<span class="wz-chip">${k} pendência(s) no cadastro</span>`:""; }
+function pendingBanner(p) {
+  const x=GMWizard.pending(p), k=x.min.length+x.plan.length;
+  if(!k) return "";
+  const first=[...x.min,...x.plan].slice(0,3).map(i=>i.label).join("; ");
+  return `<div class="wz-pending"><strong>Cadastro incompleto</strong><span>${k} pendência(s): ${first}${k>3?"…":""}</span><span class="gm-spacer"></span><button class="primary-btn" data-action="complete-project">Completar cadastro</button></div>`;
 }
 function metric(label,value,klass="") { return `<div class="metric"><span>${label}</span><strong class="${klass}">${value}</strong></div>`; }
 function projectOverview(p) {
@@ -292,6 +304,7 @@ function render() {
 function renderChartIfNeeded() {
   const canvas=document.querySelector("#mainChart"); if(!canvas||typeof Chart==="undefined") return;
   const p=route==="dashboard"?state.projects[0]:project();
+  if(!p||!p.start||!p.end){canvas.parentElement.innerHTML=`<div class="empty">A Curva S aparece quando o cadastro tiver início, término e etapas da obra.</div>`;return;}
   const financial=document.querySelector("#curveType")?.value==="financial";
   const s=curveSeries(p,financial);
   chart=new Chart(canvas,{type:"line",data:{labels:s.labels,datasets:[
@@ -314,8 +327,9 @@ function bind() {
 function bindProjectOpen(){document.querySelectorAll("[data-open-project]").forEach(b=>b.onclick=e=>{e.stopPropagation();selectedProjectId=b.dataset.openProject;projectTab="overview";navigate("project")});}
 function actions(action) {
   const p=project();
-  if(action==="new-project") return projectModal();
-  if(action==="edit-project") return projectModal(p);
+  if(action==="new-project") return GMWizard.open();
+  if(action==="edit-project") return GMWizard.open(p);
+  if(action==="complete-project") return GMWizard.openPending(p);
   if(action==="duplicate-project"){const copy=clone(p);copy.id=p.id+"-"+Date.now();copy.name+=" — Cópia";state.projects.push(copy);saveState("Obra duplicada.");return navigate("obras");}
   if(action==="delete-project"){if(confirm(`Excluir “${p.name}”?`)){state.projects=state.projects.filter(x=>x.id!==p.id);saveState("Obra excluída.");navigate("obras");}return;}
   if(action==="show-alerts"||action==="notifications") return alertModal();
