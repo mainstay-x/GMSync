@@ -545,7 +545,7 @@ window.GMWizard = (function () {
     render();
   }
 
-  function save() {
+  async function save() {
     tried = true;
     cachedProblems = null;
     const { min, plan } = problems(cad);
@@ -561,12 +561,21 @@ window.GMWizard = (function () {
     delete clean.__restored;
     const previous = projectId ? state.projects.find((x) => x.id === projectId) : null;
     const saved = toProject(clean, previous);
-    if (previous) Object.assign(previous, saved);
-    else state.projects.push(saved);
-    dropDraft();
-    saveState(plan.length ? `Empreendimento salvo com ${plan.length} pendência(s) para a Curva S.` : "Empreendimento salvo com o cadastro completo.");
+    if (!GMData.remote) {
+      if (previous) Object.assign(previous, saved); else state.projects.push(saved);
+    }
+    const message = plan.length ? `Empreendimento salvo com ${plan.length} pendência(s) para a Curva S.` : "Empreendimento salvo com o cadastro completo.";
+    const button = document.querySelector('[data-wz-act="save"]');
+    if (button) { button.disabled = true; button.textContent = "Salvando…"; }
+    const id = await persistProject(saved, message);
+    if (!id) {
+      if (button) { button.disabled = false; button.textContent = projectId ? "Salvar alterações" : "Salvar empreendimento"; }
+      return;
+    }
+    if (!projectId) dropDraft();
+    cad = null;
     closeModal();
-    selectedProjectId = saved.id;
+    selectedProjectId = id;
     projectTab = "overview";
     navigate("project");
   }

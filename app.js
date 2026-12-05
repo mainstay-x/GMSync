@@ -114,9 +114,30 @@ function loadState() {
   }
   catch { return clone(DEMO); }
 }
-function saveState(message) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+// Com o banco ligado, as obras são gravadas no Supabase (persistProject); o resto continua no navegador.
+function saveState(message, changedProject) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(GMData.remote ? { ...state, projects: [] } : state));
+  if (GMData.remote && changedProject) { persistProject(changedProject, message); return; }
   if (message) toast(message);
+}
+/** Grava uma obra no banco (com o banco ligado) e devolve o id gravado. */
+async function persistProject(p, message) {
+  if (!GMData.remote) { saveState(message); return p.id; }
+  try {
+    const id = await GMData.saveProject(p);
+    if (message) toast(message);
+    renderNav(); render();
+    return id;
+  } catch (error) {
+    toast("Não foi possível salvar no banco: " + error.message);
+    renderNav(); render();
+    return null;
+  }
+}
+async function removeProject(p, message) {
+  if (!GMData.remote) { state.projects=state.projects.filter(x=>x.id!==p.id); saveState(message); return true; }
+  try { await GMData.remove("projects", p.id); toast(message); return true; }
+  catch (error) { toast("Não foi possível excluir: " + error.message); return false; }
 }
 function slug(v) { return String(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "-"); }
 function fmtDate(v) { return v ? dateFmt.format(new Date(v + "T12:00:00")) : "—"; }
@@ -183,7 +204,7 @@ function kpi(label,value,note,icon="◇",klass="") { return `<div class="kpi-car
 function dashboard() {
   setPage("Visão geral","PORTFÓLIO DE OBRAS");
   const cs=state.projects.map(calc), totalBudget=state.projects.reduce((s,p)=>s+p.budget,0), totalCost=state.projects.reduce((s,p)=>s+p.cost,0);
-  const avg=state.projects.reduce((s,p)=>s+p.actual,0)/state.projects.length, delayed=cs.filter(c=>c.spi<1).length, critical=alerts().filter(a=>a.level==="high").length;
+  const avg=state.projects.length?state.projects.reduce((s,p)=>s+p.actual,0)/state.projects.length:0, delayed=cs.filter(c=>c.spi<1).length, critical=alerts().filter(a=>a.level==="high").length;
   return `
     <div class="section-head"><div><h2>${greeting()}, Gerson</h2><p>Indicadores consolidados em 23 de julho de 2026.</p></div><div class="actions"><button class="primary-btn" data-action="new-project">+ Novo empreendimento</button></div></div>
     <section class="kpi-grid">
@@ -219,7 +240,9 @@ function renderProjectResults(items) {
   return `<div class="cards-grid">${items.map(p=>{const c=calc(p);return `<article class="project-card" data-open-project="${p.id}"><div class="project-card-head"><div><h3>${p.name}</h3><p>${p.client} · ${p.location}</p></div>${statusBadge(c.status)}</div><div class="project-meta"><div><span>Responsável</span><strong>${p.manager}</strong></div><div><span>Orçamento</span><strong>${money.format(p.budget)}</strong></div><div><span>Término</span><strong>${fmtDate(p.end)}</strong></div><div><span>Desvio físico</span><strong class="${c.variance>=0?"delta-up":"delta-down"}">${c.variance>0?"+":""}${number.format(c.variance)} p.p.</strong></div></div><div class="project-progress">${progress(p.actual,p.planned)}<strong>${p.actual}%</strong></div>${pendingChip(p)}</article>`}).join("")}</div>`;
 }
 function projectPage() {
-  const p=project(), c=calc(p); setPage(p.name,"DETALHES DA OBRA");
+  const p=project();
+  if(!p){setPage("Obras","PORTFÓLIO");return `<div class="panel"><div class="empty">Nenhum empreendimento cadastrado ainda.<br><br><button class="primary-btn" data-action="new-project">+ Novo empreendimento</button></div></div>`;}
+  const c=calc(p); setPage(p.name,"DETALHES DA OBRA");
   const tabs=[["overview","Visão geral"],["curve","Curva S"],["schedule","Cronograma"],["finance","Financeiro"],["diary","Diário"],["documents","Documentos"],["report","Relatórios"]].filter(([id])=>!BETA_HIDDEN_TABS.includes(id));
   if(BETA_HIDDEN_TABS.includes(projectTab)) projectTab="overview";
   let content={overview:projectOverview,curve:curveView,schedule:scheduleView,finance:financeView,diary:diaryView,documents:documentsView,report:reportView}[projectTab](p);
@@ -294,9 +317,17 @@ function relatorios() { projectTab="report"; route="project"; return projectPage
 function ambienteView() {
   return `<div class="grid-equal"><div class="panel"><div class="panel-head"><h3>Preferências do ambiente</h3></div><div class="panel-body"><div class="form-grid"><div class="field"><label>Empresa</label><input value="A&M Incorporações"></div><div class="field"><label>Data de análise</label><input value="23/07/2026" disabled></div><div class="field"><label>Moeda</label><select><option>Real brasileiro (BRL)</option></select></div><div class="field"><label>Fuso horário</label><select><option>América/São Paulo</option></select></div></div><div class="form-actions"><button class="primary-btn" data-action="save-settings">Salvar preferências</button></div></div></div><div class="panel"><div class="panel-head"><h3>Dados de demonstração</h3></div><div class="panel-body"><p>Restaure obras, lançamentos e diários para o estado original do protótipo.</p><button class="secondary-btn danger-btn" data-action="reset-demo">Restaurar dados de demonstração</button></div></div></div>`;
 }
+const PROJECT_ROUTES=["dashboard","obras","project","cronogramas","curva","diario","financeiro","documentos","relatorios"];
 function render() {
   if(chart) { chart.destroy(); chart=null; }
   const views={dashboard,lancamentos:GMUI.inbox,obras,project:projectPage,cronogramas,curva,diario,financeiro,documentos,relatorios,configuracoes:GMUI.settings};
+  if(GMData.remote){
+    // Obras vêm do banco. Antes do login nada é carregado.
+    if(document.querySelector("#appShell").hidden) return;
+    const wait=PROJECT_ROUTES.includes(route||"dashboard")?GMUI.waiting():null;
+    if(wait){document.querySelector("#appContent").innerHTML=wait;return;}
+    state.projects=GMData.projectViews();
+  }
   document.querySelector("#appContent").innerHTML=(views[route]||dashboard)();
   bind();
   requestAnimationFrame(renderChartIfNeeded);
@@ -330,8 +361,8 @@ function actions(action) {
   if(action==="new-project") return GMWizard.open();
   if(action==="edit-project") return GMWizard.open(p);
   if(action==="complete-project") return GMWizard.openPending(p);
-  if(action==="duplicate-project"){const copy=clone(p);copy.id=p.id+"-"+Date.now();copy.name+=" — Cópia";state.projects.push(copy);saveState("Obra duplicada.");return navigate("obras");}
-  if(action==="delete-project"){if(confirm(`Excluir “${p.name}”?`)){state.projects=state.projects.filter(x=>x.id!==p.id);saveState("Obra excluída.");navigate("obras");}return;}
+  if(action==="duplicate-project"){const copy=clone(p);copy.id=p.id+"-"+Date.now();copy.name+=" — Cópia";if(copy.cadastro)copy.cadastro.nome=copy.name;if(!GMData.remote)state.projects.push(copy);saveState("Obra duplicada.",copy);return navigate("obras");}
+  if(action==="delete-project"){if(confirm(`Excluir “${p.name}”? Os lançamentos dela continuam guardados, mas ficam sem obra.`)){removeProject(p,"Obra excluída.").then(ok=>{if(ok)navigate("obras");});}return;}
   if(action==="show-alerts"||action==="notifications") return alertModal();
   if(action==="scenario") return scenarioModal();
   if(action==="add-cost") return costModal();
@@ -358,7 +389,7 @@ function field(name,label,value,required=false,klass="",type="text"){return `<di
 function alertModal(){openModal("Central de alertas",`<div class="alert-list">${alertItems(alerts())}</div>`);}
 function costModal(){
   openModal("Adicionar custo",`<form id="costForm"><div class="form-grid">${field("date","Data","2026-07-23",true,"","date")}<div class="field"><label>Categoria</label><select name="category">${["Mão de obra","Materiais","Equipamentos","Serviços contratados","Transporte","Administração","Imprevistos"].map(x=>`<option>${x}</option>`)}</select></div>${field("supplier","Fornecedor","",true)}${field("description","Descrição","",true)}${field("planned","Valor planejado","",true,"","number")}${field("actual","Valor realizado","",true,"","number")}${field("document","Documento","NF ")}<div class="field"><label>Status</label><select name="status"><option>Pago</option><option>A pagar</option></select></div></div><div class="form-actions"><button class="primary-btn">Adicionar custo</button></div></form>`);
-  document.querySelector("#costForm").onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),actual=+f.get("actual");state.financials.push({id:Date.now(),project:project().id,date:f.get("date"),category:f.get("category"),supplier:f.get("supplier"),description:f.get("description"),planned:+f.get("planned"),actual,status:f.get("status"),document:f.get("document")});project().cost+=actual;saveState("Custo adicionado e indicadores recalculados.");closeModal();renderNav();render();};
+  document.querySelector("#costForm").onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),actual=+f.get("actual");state.financials.push({id:Date.now(),project:project().id,date:f.get("date"),category:f.get("category"),supplier:f.get("supplier"),description:f.get("description"),planned:+f.get("planned"),actual,status:f.get("status"),document:f.get("document")});project().cost+=actual;saveState("Custo adicionado e indicadores recalculados.",project());closeModal();renderNav();render();};
 }
 function diaryModal(){
   const p=project();
@@ -376,11 +407,11 @@ function updateActivity(i,value) {
   const p=project();p.activities[i][8]=clamp(value);
   const weightedActual=p.activities.reduce((s,a)=>s+a[6]*a[8]/100,0), weightedPlan=p.activities.reduce((s,a)=>s+a[6]*a[7]/100,0);
   p.actual=Math.round(weightedActual*100)/100;p.planned=Math.round(weightedPlan*100)/100;
-  saveState("Cronograma e indicadores atualizados.");renderNav();render();
+  saveState("Cronograma e indicadores atualizados.",p);renderNav();render();
 }
 function updateStageStatus(i,done) {
   project().activities[i][9]=Boolean(done);
-  saveState("Situação da etapa atualizada.");
+  saveState("Situação da etapa atualizada.",project());
   render();
 }
 function toast(text){const el=document.createElement("div");el.className="toast";el.textContent=text;document.querySelector("#toastRegion").append(el);setTimeout(()=>el.remove(),3200);}
@@ -413,6 +444,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeModal();docume
 function showApplication() {
   document.querySelector("#loginScreen").hidden = true;
   document.querySelector("#appShell").hidden = false;
+  if (GMData.remote) { if (GMData.cache) GMUI.reload(); else { renderNav(); render(); } }
 }
 function showLogin() {
   document.querySelector("#appShell").hidden = true;
