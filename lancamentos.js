@@ -648,5 +648,5 @@ window.GMUI = (function () {
     if (event.key === "Enter" && event.target.matches?.("tr.gm-row")) openEntry(event.target.dataset.id);
   });
 
-  return { inbox, settings, pendingCount, reload, clear() { draft = null; } };
+  return { inbox, settings, pendingCount, reload, waiting, clear() { draft = null; } };
 })();

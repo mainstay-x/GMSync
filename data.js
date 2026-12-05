@@ -20,6 +20,7 @@ window.GMData = (function () {
     purchases: "gmsync_purchases",
     items: "gmsync_purchase_items",
     labor: "gmsync_labor",
+    stages: "gmsync_project_stages",
   };
   const KEY = { purchases: "entry_id" }; // chave de cada tabela; o padrão é "id"
   const keyOf = (name) => KEY[name] || "id";
@@ -28,7 +29,7 @@ window.GMData = (function () {
   let cache = null;
 
   function empty() {
-    return { projects: [], categories: [], teams: [], senders: [], entries: [], purchases: [], items: [], labor: [], messages: [] };
+    return { projects: [], categories: [], teams: [], senders: [], entries: [], purchases: [], items: [], labor: [], messages: [], stages: [] };
   }
   function uid() {
     return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
@@ -140,7 +141,7 @@ window.GMData = (function () {
       const saved = JSON.parse(localStorage.getItem(DEMO_KEY));
       if (saved && saved.entries) return { ...empty(), ...saved };
     } catch (_error) { /* dados corrompidos: recomeça do exemplo */ }
-    const fresh = seed();
+    const fresh = { ...empty(), ...seed() };
     localStorage.setItem(DEMO_KEY, JSON.stringify(fresh));
     return fresh;
   }
@@ -185,8 +186,11 @@ window.GMData = (function () {
       .order("created_at", { ascending: false })
       .limit(100);
     fail(messages.error);
+    const stages = await client.from(TABLES.stages).select("*").order("position");
+    fail(stages.error);
     const next = empty();
     next.messages = messages.data;
+    next.stages = stages.data;
     lists.forEach((result, index) => {
       fail(result.error);
       next[simple[index]] = result.data;
@@ -263,6 +267,7 @@ window.GMData = (function () {
         cache[child] = cache[child].filter((row) => row.entry_id !== id);
       }
     }
+    if (name === "projects") cache.stages = cache.stages.filter((row) => row.project_id !== id);
     const reference = { projects: ["entries", "project_id"], categories: ["items", "category_id"], teams: ["labor", "team_id"], senders: ["entries", "sender_id"] }[name];
     if (reference) {
       cache[reference[0]].forEach((row) => {
@@ -278,6 +283,68 @@ window.GMData = (function () {
     if (!remote) return path;
     const result = await client.storage.from(BUCKET).createSignedUrl(path, 3600);
     return result.error ? null : result.data.signedUrl;
+  }
+
+  // ---------------------------------------------------------------- obras (telas de obra)
+  const isUuid = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value || ""));
+  const numOrNull = (value) => (value === "" || value == null || Number.isNaN(Number(value)) ? null : Number(value));
+
+  /** Obra no formato das telas (o mesmo do protótipo), a partir da linha do banco. */
+  function projectView(row) {
+    const activities = cache.stages
+      .filter((stage) => stage.project_id === row.id)
+      .sort((a, b) => (a.position || 0) - (b.position || 0))
+      .map((stage) => {
+        const activity = [stage.wbs || "", stage.name, stage.discipline || "", stage.responsible || "", stage.start_date || "", stage.end_date || "",
+          Number(stage.weight) || 0, Number(stage.planned_pct) || 0, Number(stage.actual_pct) || 0];
+        if (typeof stage.done === "boolean") activity[9] = stage.done;
+        return activity;
+      });
+    const cadastro = row.cadastro && Object.keys(row.cadastro).length ? row.cadastro : null;
+    return {
+      id: row.id, name: row.name, client: row.client || "", manager: row.manager || "", location: row.location || "",
+      start: row.start_date || null, end: row.end_date || null, budget: Number(row.budget) || 0, cost: Number(row.actual_cost) || 0,
+      planned: Number(row.planned_pct) || 0, actual: Number(row.actual_pct) || 0, activities, ...(cadastro ? { cadastro } : {}),
+    };
+  }
+  function projectViews() {
+    return cache ? cache.projects.map(projectView) : [];
+  }
+
+  /** Grava a obra e as etapas. Devolve o id gravado (o banco cria o id de obra nova). */
+  async function saveProject(view) {
+    const row = {
+      name: view.name, client: view.client || null, manager: view.manager || null, location: view.location || null,
+      phase: view.cadastro?.fase || null, start_date: view.start || null, end_date: view.end || null,
+      budget: numOrNull(view.budget), actual_cost: numOrNull(view.cost), planned_pct: numOrNull(view.planned), actual_pct: numOrNull(view.actual),
+      cadastro: view.cadastro || {}, updated_at: new Date().toISOString(),
+    };
+    if (isUuid(view.id)) row.id = view.id;
+    const stages = (view.activities || []).map((a, index) => ({
+      position: index + 1, wbs: a[0] || null, name: a[1] || "Etapa", discipline: a[2] || null, responsible: a[3] || null,
+      start_date: a[4] || null, end_date: a[5] || null, weight: numOrNull(a[6]), planned_pct: numOrNull(a[7]), actual_pct: numOrNull(a[8]),
+      done: typeof a[9] === "boolean" ? a[9] : null,
+    }));
+    // Atualiza a tela na hora; o banco confirma em seguida.
+    if (row.id) {
+      const index = cache.projects.findIndex((item) => item.id === row.id);
+      if (index >= 0) cache.projects[index] = { ...cache.projects[index], ...row };
+      cache.stages = cache.stages.filter((stage) => stage.project_id !== row.id).concat(stages.map((stage) => ({ ...stage, project_id: row.id })));
+    }
+    const saved = await client.from(TABLES.projects).upsert(row).select().single();
+    fail(saved.error);
+    const id = saved.data.id;
+    fail((await client.from(TABLES.stages).delete().eq("project_id", id)).error);
+    let savedStages = [];
+    if (stages.length) {
+      const inserted = await client.from(TABLES.stages).insert(stages.map((stage) => ({ ...stage, project_id: id }))).select();
+      fail(inserted.error);
+      savedStages = inserted.data;
+    }
+    const index = cache.projects.findIndex((item) => item.id === id);
+    if (index >= 0) cache.projects[index] = saved.data; else cache.projects.push(saved.data);
+    cache.stages = cache.stages.filter((stage) => stage.project_id !== id).concat(savedStages);
+    return id;
   }
 
   /** Pede ao servidor para ler de novo uma mensagem do WhatsApp e recarrega os dados. */
@@ -317,6 +384,6 @@ window.GMData = (function () {
   return {
     remote,
     get cache() { return cache; },
-    load, save, replaceChildren, remove, mediaUrl, reprocess, signIn, signOut, hasSession, resetDemo,
+    load, save, replaceChildren, remove, mediaUrl, reprocess, projectViews, saveProject, signIn, signOut, hasSession, resetDemo,
   };
 })();

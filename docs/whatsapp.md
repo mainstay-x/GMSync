@@ -14,6 +14,7 @@ Nada é compartilhado com o COREX: número, conta do WhatsApp, app da Meta e pro
 | `supabase/functions/_shared/transcribe.ts` | Transcrição de áudio (OpenAI, único uso dela no GMSync) |
 | `supabase/functions/gmsync-process` | Reprocessa uma mensagem já recebida (chave service_role ou login de administrador; usado pelo botão "Ler de novo") |
 | `sql/002-obras-lancamentos.sql` | Obras, categorias, equipes, lançamentos, itens de nota, mão de obra e permissões |
+| `sql/003-empreendimentos.sql` | Cadastro completo do empreendimento (terreno à entrega) e etapas da obra para a Curva S |
 | `tools/create_admin.ts` | Cria um login de administrador |
 | `supabase/config.toml` | Publica as funções sem exigir token do Supabase |
 
@@ -57,7 +58,7 @@ As cinco categorias iniciais já são criadas pelo SQL: Material bruto, Acabamen
 
 Para ligar o site ao banco, preencher `supabaseUrl` e `supabaseAnonKey` em `config.js` (Supabase › Project Settings › API). A partir daí o login passa a ser o do Supabase.
 
-As telas antigas do protótipo (Dashboard, Obras, Financeiro, Diário) continuam com os dados de demonstração próprios e ainda não leem os lançamentos. Na versão beta, Cronogramas, Curva S, Documentos, Relatórios e o Modo apresentação ficam ocultos.
+Com o banco ligado, Obras, a página da obra, o Dashboard e o cadastro de empreendimento leem e gravam as obras em `gmsync_projects` e as etapas em `gmsync_project_stages`: é a mesma lista de obras dos lançamentos. Os custos e registros do Financeiro e do Diário do protótipo ainda ficam no navegador. Sem o banco, tudo continua em modo demonstração. Na versão beta, Cronogramas, Curva S, Documentos, Relatórios e o Modo apresentação ficam ocultos.
 
 ## Revisão
 
@@ -99,7 +100,7 @@ Foto, áudio, vídeo e documento são baixados da Meta e guardados no bucket pri
 
 ### 1. Projeto Supabase novo
 1. Em supabase.com, criar um projeto só do GMSync (região São Paulo).
-2. No SQL Editor, rodar `sql/001-whatsapp.sql` e depois `sql/002-obras-lancamentos.sql`, e cadastrar os números autorizados, as obras e as equipes.
+2. No SQL Editor, rodar `sql/001-whatsapp.sql`, `sql/002-obras-lancamentos.sql` e `sql/003-empreendimentos.sql`, nessa ordem, e cadastrar os números autorizados, as obras e as equipes.
 3. Anotar a referência do projeto (o trecho antes de `.supabase.co`).
 
 ### 2. Publicar as funções
