@@ -29,7 +29,7 @@ window.GMData = (function () {
   let cache = null;
 
   function empty() {
-    return { projects: [], categories: [], teams: [], senders: [], entries: [], purchases: [], items: [], labor: [], messages: [], stages: [] };
+    return { projects: [], categories: [], teams: [], senders: [], entries: [], purchases: [], items: [], labor: [], messages: [], stages: [], pending: [] };
   }
   function uid() {
     return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
@@ -188,7 +188,10 @@ window.GMData = (function () {
     fail(messages.error);
     const stages = await client.from(TABLES.stages).select("*").order("position");
     fail(stages.error);
+    const pending = await client.from("gmsync_corex_pending").select("id, prepared, created_at").order("created_at", { ascending: false }).limit(300);
+    fail(pending.error);
     const next = empty();
+    next.pending = pending.data;
     next.messages = messages.data;
     next.stages = stages.data;
     lists.forEach((result, index) => {
@@ -360,6 +363,15 @@ window.GMData = (function () {
     return result.data;
   }
 
+  async function approvePending(ids) {
+    fail((await client.rpc("gmsync_corex_approve", { p_ids: ids })).error);
+    await load();
+  }
+  async function rejectPending(ids) {
+    fail((await client.from("gmsync_corex_pending").delete().in("id", ids)).error);
+    await load();
+  }
+
   async function signIn(username, password) {
     await ready;
     const email = `${String(username).trim().toLowerCase()}@${LOGIN_DOMAIN}`;
@@ -384,6 +396,6 @@ window.GMData = (function () {
   return {
     remote,
     get cache() { return cache; },
-    load, save, replaceChildren, remove, mediaUrl, reprocess, projectViews, saveProject, signIn, signOut, hasSession, resetDemo,
+    load, save, replaceChildren, remove, approvePending, rejectPending, mediaUrl, reprocess, projectViews, saveProject, signIn, signOut, hasSession, resetDemo,
   };
 })();

@@ -71,6 +71,10 @@
 .gm-failed-group h3 { margin: 6px 0 10px; font: 600 15px "Space Grotesk", sans-serif; }
 .gm-failed-group h3 small { color: var(--muted); font: 400 11px "Inter", sans-serif; }
 .gm-failed { cursor: default; }
+.gm-approval { cursor: default; }
+.gm-approval .gm-line { overflow-wrap: anywhere; }
+.gm-approval-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.gm-approval-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .gm-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-bottom: 22px; }
 .gm-photo { display: grid; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); overflow: hidden; text-align: left; cursor: pointer; }
 .gm-photo:hover { border-color: var(--line-strong); box-shadow: var(--shadow); }
@@ -142,6 +146,8 @@
   .gm-entry { grid-template-columns: 36px 1fr; }
   .gm-entry-side { grid-column: 2; justify-items: start; grid-auto-flow: column; justify-content: space-between; align-items: center; }
   .gm-entry-main strong { white-space: normal; }
+  .gm-approval .gm-entry-side { grid-auto-flow: row; }
+  .gm-approval-actions { justify-content: flex-start; }
   .gm-grid-3 { grid-template-columns: 1fr; }
   .gm-toolbar > *, .gm-toolbar select { flex: 1 1 100%; }
   .gm-segment button { flex: 1; }

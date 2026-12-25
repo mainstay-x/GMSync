@@ -70,7 +70,7 @@ window.GMUI = (function () {
     return D.cache ? D.cache.entries.filter((entry) => entry.needs_review).length : 0;
   }
   function pendingCount() {
-    return D.cache ? reviewCount() + (D.cache.messages || []).length : 0;
+    return D.cache ? reviewCount() + (D.cache.messages || []).length + (D.cache.pending || []).length : 0;
   }
 
   /** Garante os dados carregados; enquanto carrega, devolve a tela de espera. */
@@ -170,6 +170,55 @@ window.GMUI = (function () {
       <div class="gm-list">${messages.map(messageCard).join("")}</div></div>`;
   }
 
+  const waitingApproval = () => (D.cache.pending || []).filter((row) => matchesProject(row.prepared.entry));
+
+  function approvalCard({ id, prepared, created_at }) {
+    const { entry, purchase, items = [], labor = [] } = prepared;
+    const kind = KINDS[entry.kind] || KINDS.other;
+    const lines = [
+      purchase?.supplier ? "Fornecedor: " + purchase.supplier : null,
+      ...items.map((item) => item.description + (item.total != null ? ": " + brl(item.total) : "")),
+      ...labor.map((row) => [row.team_heard, row.description].filter(Boolean).join(", ") + (row.amount != null ? ": " + brl(row.amount) : "")),
+    ].filter(Boolean);
+    const amount = entry.kind === "purchase" ? purchase?.total
+      : labor.some((row) => row.amount != null) ? labor.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) : null;
+    const reasons = (entry.review_reasons || []).filter((reason) => reason !== "aguardando aprovação")
+      .map((reason) => `<span class="gm-chip warn">${esc(reason)}</span>`).join("");
+    return `<div class="gm-entry review gm-approval">
+      <span class="gm-kind kind-${esc(entry.kind)}" aria-hidden="true">${kind.icon}</span>
+      <span class="gm-entry-main">
+        <strong>${esc(entry.summary)}</strong>
+        <small>${kind.label} · ${when(created_at)}</small>
+        ${lines.map((line) => `<small class="gm-line">${esc(line)}</small>`).join("")}
+        ${entry.text_content ? `<small class="gm-line">Mensagem: ${esc(entry.text_content)}</small>` : ""}
+        ${reasons ? `<span class="gm-chips">${reasons}</span>` : ""}
+      </span>
+      <span class="gm-entry-side">
+        <span class="gm-chip">${esc(nameOf("projects", entry.project_id) || "Sem obra")}</span>
+        ${amount != null ? `<b>${brl(amount)}</b>` : ""}
+        <span class="gm-approval-actions">
+          ${entry.media_path ? `<a class="ghost-btn" target="_blank" rel="noopener" data-gm-media="${esc(entry.media_path)}">Ver arquivo</a>` : ""}
+          <button class="ghost-btn danger-btn" data-gm="reject" data-id="${esc(id)}">Reprovar</button>
+          <button class="primary-btn" data-gm="approve" data-id="${esc(id)}">Aprovar</button>
+        </span>
+      </span>
+    </div>`;
+  }
+
+  function approvalSection() {
+    const rows = waitingApproval();
+    if (!rows.length) return "";
+    return `<div class="gm-failed-group">
+      <div class="gm-approval-head"><h3>Aguardando aprovação <small>${rows.length}</small></h3><button class="primary-btn" data-gm="approve-all">Aprovar tudo</button></div>
+      <div class="gm-list">${rows.map(approvalCard).join("")}</div></div>`;
+  }
+
+  async function decide(task, message) {
+    await guarded(task, message);
+    renderNav();
+    render();
+  }
+
   function inboxTab() {
     const q = ui.q.trim().toLowerCase();
     const list = D.cache.entries.filter((entry) =>
@@ -192,8 +241,9 @@ window.GMUI = (function () {
         <label class="search"><span>⌕</span><input data-gm-filter="q" type="search" placeholder="Buscar no resumo ou no texto" value="${esc(ui.q)}"></label>
         <button class="primary-btn" data-gm="new">+ Novo lançamento</button>
       </div>
+      ${approvalSection()}
       ${ui.onlyReview ? failedSection() : ""}
-      <div class="gm-list" id="gmList">${list.length ? list.map(entryCard).join("") : `<div class="panel"><div class="empty">${emptyText}</div></div>`}</div>`;
+      <div class="gm-list" id="gmList">${list.length ? list.map(entryCard).join("") : waitingApproval().length ? "" : `<div class="panel"><div class="empty">${emptyText}</div></div>`}</div>`;
   }
 
   function purchasesTab() {
@@ -621,6 +671,16 @@ window.GMUI = (function () {
       if (!confirm("Excluir este lançamento? Os itens e valores dele também são apagados. Não dá para desfazer.")) return;
       if (await guarded(() => D.remove("entries", draft.entry.id), "Lançamento excluído.")) closeEntry();
       return;
+    }
+    if (action === "approve") return decide(() => D.approvePending([id]), "Lançamento aprovado.");
+    if (action === "approve-all") {
+      const ids = waitingApproval().map((row) => row.id);
+      if (!confirm(`Aprovar os ${ids.length} lançamentos?`)) return;
+      return decide(() => D.approvePending(ids), "Lançamentos aprovados.");
+    }
+    if (action === "reject") {
+      if (!confirm("Reprovar e excluir este lançamento? Não dá para desfazer.")) return;
+      return decide(() => D.rejectPending([id]), "Lançamento reprovado.");
     }
     if (action === "settings-tab") { ui.settingsTab = id; return render(); }
     if (action === "register-new") return registerModal(null);
