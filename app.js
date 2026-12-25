@@ -201,10 +201,21 @@ function renderNav() {
   document.querySelector("#notificationCount").textContent=alerts().length;
 }
 function kpi(label,value,note,icon="◇",klass="") { return `<div class="kpi-card ${klass}"><div class="kpi-top"><span>${label}</span><span class="kpi-icon">${icon}</span></div><strong class="kpi-value">${value}</strong><div class="kpi-note">${note}</div></div>`; }
+function margemPrevista(projects) {
+  let vgv=0, lucro=0, obras=0;
+  projects.forEach(p => {
+    const c=p.cadastro||{}, v=(Number(c.area_privativa)||0)*(Number(c.preco_m2)||0), obra=Number(p.budget)||Number(c.custo_construcao_est)||0;
+    if(!v||!obra) return;
+    const deducoes=v*((Number(c.despesas_comerciais)||0)+(Number(c.impostos)||0))/100;
+    vgv+=v; lucro+=v-deducoes-obra-(Number(c.valor_terreno)||0)-(Number(c.despesas_incorporacao)||0); obras++;
+  });
+  return obras?{vgv,lucro,margem:lucro/vgv*100}:null;
+}
 function dashboard() {
   setPage("Visão geral","PORTFÓLIO DE OBRAS");
   const cs=state.projects.map(calc), totalBudget=state.projects.reduce((s,p)=>s+p.budget,0), totalCost=state.projects.reduce((s,p)=>s+p.cost,0);
   const avg=state.projects.length?state.projects.reduce((s,p)=>s+p.actual,0)/state.projects.length:0, delayed=cs.filter(c=>c.spi<1).length, critical=alerts().filter(a=>a.level==="high").length;
+  const m=margemPrevista(state.projects);
   return `
     <div class="section-head"><div><h2>${greeting()}, Gerson</h2><p>Indicadores consolidados em 23 de julho de 2026.</p></div><div class="actions"><button class="primary-btn" data-action="new-project">+ Novo empreendimento</button></div></div>
     <section class="kpi-grid">
@@ -214,6 +225,7 @@ function dashboard() {
       ${kpi("Obras atrasadas",delayed,delayed?"Requerem plano de ação":"Nenhuma obra","⌛","warn")}
       ${kpi("Alertas críticos",critical,"Atualizados automaticamente","!","warn")}
       ${kpi("Custo realizado",money.format(totalCost),number.format(totalCost/totalBudget*100)+"% do BAC","▤")}
+      ${kpi("Margem prevista (EBITDA)",m?number.format(m.margem)+"%":"—",m?money.format(m.lucro)+" sobre VGV de "+money.format(m.vgv):"Preencha área, preço por m² e orçamento","%",m&&m.margem<0?"warn":"good")}
     </section>
     <section class="grid-2">
       <div class="panel"><div class="panel-head"><div><h3>Avanço consolidado</h3><p>Planejado, realizado e projeção do portfólio</p></div><div class="mini-legend"><span><i class="legend-dot" style="background:#292b2c"></i>Planejado</span><span><i class="legend-dot" style="background:#ad8a55"></i>Realizado</span></div></div><div class="panel-body"><div class="chart-wrap"><canvas id="mainChart"></canvas></div></div></div>
@@ -325,6 +337,8 @@ const SIGLAS = [
     ["SPI", "Índice de prazo (EV ÷ PV): abaixo de 1 é atraso"],
     ["CPI", "Índice de custo (EV ÷ AC): abaixo de 1 é gasto acima do produzido"],
     ["EAC", "Custo final estimado da obra"],
+    ["BAC", "Orçamento total da obra"],
+    ["EBITDA", "Lucro da operação antes de juros, imposto de renda, depreciação e amortização"],
     ["p.p.", "Pontos percentuais"],
     ["Curva S", "Gráfico do avanço acumulado da obra ao longo do tempo"]
   ]],
