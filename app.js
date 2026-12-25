@@ -374,11 +374,43 @@ const SIGLAS = [
     ["NF", "Nota fiscal"]
   ]]
 ];
-function siglasView() {
-  setPage("Siglas","LEGENDA");
-  return SIGLAS.map(([grupo,itens])=>`<div class="panel table-wrap"><div class="panel-head"><h3>${grupo}</h3></div><table><tbody>${itens.map(([s,d])=>`<tr><td><strong>${s}</strong></td><td>${d}</td></tr>`).join("")}</tbody></table></div>`).join("");
+let kpiObra = "";
+function kpiValores(projects) {
+  const cs=projects.map(calc), soma=(f)=>cs.reduce((s,c)=>s+(Number(f(c))||0),0);
+  const bac=projects.reduce((s,p)=>s+(Number(p.budget)||0),0), pv=soma(c=>c.pv), ev=soma(c=>c.ev), ac=soma(c=>c.ac), eac=soma(c=>c.eac);
+  const m=margemPrevista(projects);
+  const spi=pv?ev/pv:null, cpi=ac&&ev?ev/ac:null, desvio=bac?(ev-pv)/bac*100:null;
+  const reais=v=>bac?money.format(v):"—";
+  const cor=(v,verde,amarelo)=>v==null?null:v>=verde?"verde":v>=amarelo?"amarelo":"vermelho";
+  const corSpi=cor(spi,1,.9), corCpi=cor(cpi,1,.9);
+  return {
+    PV:[reais(pv)], EV:[reais(ev),corSpi], AC:[reais(ac),corCpi], BAC:[reais(bac)],
+    SPI:[spi==null?"—":number.format(spi),corSpi], CPI:[cpi==null?"—":number.format(cpi),corCpi],
+    EAC:[reais(eac),bac&&cpi!=null?cor(bac/eac,1,.9):null],
+    "p.p.":[desvio==null?"—":(desvio>0?"+":"")+number.format(desvio)+" p.p.",cor(desvio,0,-5)],
+    "Curva S":[bac?number.format(ev/bac*100)+"% realizado":"—",cor(desvio,0,-5)],
+    VGV:[m?money.format(m.vgv):"—"],
+    EBITDA:[m?number.format(m.margem)+"%":"—",m?cor(m.margem,20,10):null]
+  };
 }
-const PROJECT_ROUTES=["dashboard","obras","project","cronogramas","curva","diario","financeiro","documentos","relatorios"];
+const FAROL = { verde:["Bom","var(--green)","var(--green-soft)"], amarelo:["Atenção","var(--amber)","var(--amber-soft)"], vermelho:["Crítico","var(--danger)","var(--danger-soft)"] };
+function farol(cor) {
+  if(!cor) return "—";
+  const [texto,frente,fundo]=FAROL[cor];
+  return `<span class="gm-chip" style="background:${fundo};color:${frente}">● ${texto}</span>`;
+}
+function siglasView() {
+  setPage("Siglas","LEGENDA E INDICADORES");
+  if(!state.projects.some(p=>p.id===kpiObra)) kpiObra="";
+  const obras=kpiObra?state.projects.filter(p=>p.id===kpiObra):state.projects;
+  const valores=kpiValores(obras);
+  const filtro=`<div class="filter-row"><select id="kpiObra" aria-label="Obra"><option value="">Todas as obras</option>${state.projects.map(p=>`<option value="${p.id}" ${p.id===kpiObra?"selected":""}>${p.name}</option>`).join("")}</select></div>`;
+  return filtro+SIGLAS.map(([grupo,itens])=>{
+    const kpis=itens.some(([s])=>valores[s]);
+    return `<div class="panel table-wrap"><div class="panel-head"><h3>${grupo}</h3></div><table>${kpis?`<thead><tr><th>Sigla</th><th>O que é</th><th>Índice</th><th>Situação</th></tr></thead>`:""}<tbody>${itens.map(([s,d])=>`<tr><td><strong>${s}</strong></td><td>${d}</td>${kpis?`<td><strong>${valores[s]?.[0]||"—"}</strong></td><td>${farol(valores[s]?.[1])}</td>`:""}</tr>`).join("")}</tbody></table></div>`;
+  }).join("");
+}
+const PROJECT_ROUTES=["siglas","dashboard","obras","project","cronogramas","curva","diario","financeiro","documentos","relatorios"];
 function render() {
   if(chart) { chart.destroy(); chart=null; }
   const views={dashboard,lancamentos:GMUI.inbox,obras,project:projectPage,cronogramas,curva,diario,financeiro,documentos,relatorios,configuracoes:GMUI.settings,siglas:siglasView};
@@ -414,6 +446,7 @@ function bind() {
   document.querySelectorAll(".stage-status").forEach(input=>input.onchange=()=>updateStageStatus(Number(input.dataset.index),input.value==="true"));
   const ps=document.querySelector("#projectSearch"), sf=document.querySelector("#statusFilter");
   if(ps) { const filter=()=>{const q=ps.value.toLowerCase(),s=sf.value;const items=state.projects.filter(p=>(p.name+" "+p.client+" "+p.manager).toLowerCase().includes(q)&&(!s||calc(p).status===s));document.querySelector("#projectResults").innerHTML=renderProjectResults(items);bindProjectOpen();}; ps.oninput=filter; sf.onchange=filter; }
+  const ko=document.querySelector("#kpiObra"); if(ko) ko.onchange=()=>{kpiObra=ko.value;render()};
   const ct=document.querySelector("#curveType"); if(ct) ct.onchange=renderChartIfNeeded;
 }
 function bindProjectOpen(){document.querySelectorAll("[data-open-project]").forEach(b=>b.onclick=e=>{e.stopPropagation();selectedProjectId=b.dataset.openProject;projectTab="overview";navigate("project")});}
