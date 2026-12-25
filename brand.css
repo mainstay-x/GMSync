@@ -104,3 +104,5 @@ body:has(#appShell[hidden]) .mobile-nav { display: none; }
   .kpi-value { font-size: 22px; }
   .mobile-nav .nav-item.active { background: var(--primary-soft); box-shadow: none; }
 }
+.kpi-grid.dash { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .kpi-grid.dash { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

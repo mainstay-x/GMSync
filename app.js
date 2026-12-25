@@ -218,13 +218,14 @@ function dashboard() {
   const m=margemPrevista(state.projects);
   return `
     <div class="section-head"><div><h2>${greeting()}, Gerson</h2><p>Indicadores consolidados em 23 de julho de 2026.</p></div><div class="actions"><button class="primary-btn" data-action="new-project">+ Novo empreendimento</button></div></div>
-    <section class="kpi-grid">
+    <section class="kpi-grid dash">
       ${kpi("Obras ativas",state.projects.length,"Todas em execução","▦")}
       ${kpi("Valor contratado",money.format(totalBudget),"Portfólio consolidado","◇")}
       ${kpi("Avanço médio",number.format(avg)+"%","<span class='delta-up'>↑ 1,8 p.p.</span> no mês","↗","good")}
       ${kpi("Obras atrasadas",delayed,delayed?"Requerem plano de ação":"Nenhuma obra","⌛","warn")}
       ${kpi("Alertas críticos",critical,"Atualizados automaticamente","!","warn")}
       ${kpi("Custo realizado",money.format(totalCost),number.format(totalCost/totalBudget*100)+"% do BAC","▤")}
+      ${kpi("VGV previsto",m?money.format(m.vgv):"—","Valor geral de vendas","⌁")}
       ${kpi("Margem prevista (EBITDA)",m?number.format(m.margem)+"%":"—",m?money.format(m.lucro)+" sobre VGV de "+money.format(m.vgv):"Preencha área, preço por m² e orçamento","%",m&&m.margem<0?"warn":"good")}
     </section>
     <section class="grid-2">
