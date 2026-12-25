@@ -16,7 +16,7 @@ window.GMUI = (function () {
   const TABS = [["inbox", "Caixa de entrada"], ["purchases", "Compras"], ["labor", "Mão de obra"], ["photos", "Fotos"]];
 
   const ui = {
-    tab: "inbox", onlyReview: true, project: "", kind: "", q: "",
+    tab: "inbox", onlyReview: false, project: "", kind: "", q: "",
     settingsTab: "projects", loading: false, error: null,
   };
   let draft = null; // lançamento aberto no detalhe
@@ -316,6 +316,20 @@ window.GMUI = (function () {
         <span><strong>${esc(entry.summary)}</strong><small>${dayLabel(entry.occurred_on)}</small></span></button>`).join("")}</div></div>`).join("");
     return `<div class="filter-row gm-toolbar">${projectFilter()}<span class="gm-total">${photos.length} foto(s)</span></div>
       ${html || `<div class="panel"><div class="empty">Nenhuma foto recebida ainda. As fotos enviadas pelo WhatsApp aparecem aqui, separadas por obra.</div></div>`}`;
+  }
+
+  /** Linhas do Financeiro da obra: compras e mão de obra já aprovadas ou conferidas. */
+  function costRows(projectId) {
+    if (!D.cache) return "";
+    return D.cache.entries
+      .filter((entry) => entry.project_id === projectId && !entry.needs_review && (entry.kind === "purchase" || entry.kind === "labor"))
+      .map((entry) => {
+        const purchase = entry.kind === "purchase" ? find("purchases", entry.id, "entry_id") : null;
+        const who = purchase ? purchase.supplier : D.cache.labor.filter((row) => row.entry_id === entry.id)
+          .map((row) => nameOf("teams", row.team_id) || row.team_heard).filter(Boolean).join(", ");
+        const amount = entryAmount(entry);
+        return `<tr class="gm-row" data-gm="open" data-id="${esc(entry.id)}" tabindex="0"><td>${dayLabel(purchase?.purchase_date || entry.occurred_on)}</td><td>${entry.kind === "purchase" ? "Material" : "Mão de obra"}</td><td>${esc(who || "—")}</td><td>${esc(entry.summary)}</td><td>—</td><td>${amount != null ? brl(amount) : "Sem valor"}</td><td>Lançado</td><td>${esc(purchase?.document_number || "—")}</td></tr>`;
+      }).join("");
   }
 
   // ------------------------------------------------------------------ detalhe do lançamento
@@ -708,5 +722,5 @@ window.GMUI = (function () {
     if (event.key === "Enter" && event.target.matches?.("tr.gm-row")) openEntry(event.target.dataset.id);
   });
 
-  return { inbox, settings, pendingCount, reload, waiting, clear() { draft = null; } };
+  return { inbox, settings, costRows, pendingCount, reload, waiting, clear() { draft = null; } };
 })();
