@@ -13,7 +13,7 @@ const dateFmt = new Intl.DateTimeFormat("pt-BR");
 const NAV = [
   ["dashboard", "⌂", "Dashboard"], ["lancamentos", "✉", "Lançamentos"], ["obras", "▦", "Obras"], ["cronogramas", "≡", "Cronogramas"],
   ["curva", "⌁", "Curva S"], ["diario", "☷", "Diário de Obra"], ["financeiro", "◇", "Financeiro"],
-  ["documentos", "▤", "Documentos"], ["relatorios", "▧", "Relatórios"], ["configuracoes", "⚙", "Configurações"]
+  ["documentos", "▤", "Documentos"], ["relatorios", "▧", "Relatórios"], ["configuracoes", "⚙", "Configurações"], ["siglas", "ⓘ", "Siglas"]
 ].filter(([id]) => !["cronogramas", "curva", "documentos", "relatorios"].includes(id));
 // Telas sem dados reais, ocultas na versão beta (menu e abas da obra).
 const BETA_HIDDEN_TABS = ["curve", "schedule", "documents", "report"];
@@ -317,10 +317,57 @@ function relatorios() { projectTab="report"; route="project"; return projectPage
 function ambienteView() {
   return `<div class="grid-equal"><div class="panel"><div class="panel-head"><h3>Preferências do ambiente</h3></div><div class="panel-body"><div class="form-grid"><div class="field"><label>Empresa</label><input value="A&M Incorporações"></div><div class="field"><label>Data de análise</label><input value="23/07/2026" disabled></div><div class="field"><label>Moeda</label><select><option>Real brasileiro (BRL)</option></select></div><div class="field"><label>Fuso horário</label><select><option>América/São Paulo</option></select></div></div><div class="form-actions"><button class="primary-btn" data-action="save-settings">Salvar preferências</button></div></div></div><div class="panel"><div class="panel-head"><h3>Dados de demonstração</h3></div><div class="panel-body"><p>Restaure obras, lançamentos e diários para o estado original do protótipo.</p><button class="secondary-btn danger-btn" data-action="reset-demo">Restaurar dados de demonstração</button></div></div></div>`;
 }
+const SIGLAS = [
+  ["Indicadores da obra", [
+    ["PV", "Valor planejado: quanto do orçamento já deveria ter sido executado"],
+    ["EV", "Valor agregado: quanto do orçamento corresponde ao que foi feito"],
+    ["AC", "Custo real: quanto já foi gasto"],
+    ["SPI", "Índice de prazo (EV ÷ PV): abaixo de 1 é atraso"],
+    ["CPI", "Índice de custo (EV ÷ AC): abaixo de 1 é gasto acima do produzido"],
+    ["EAC", "Custo final estimado da obra"],
+    ["p.p.", "Pontos percentuais"],
+    ["Curva S", "Gráfico do avanço acumulado da obra ao longo do tempo"]
+  ]],
+  ["Viabilidade e orçamento", [
+    ["VGV", "Valor Geral de Vendas: total esperado com a venda"],
+    ["CUB", "Custo Unitário Básico da construção"],
+    ["BDI", "Benefícios e Despesas Indiretas"],
+    ["VPL", "Valor Presente Líquido"],
+    ["TIR", "Taxa Interna de Retorno"],
+    ["EAP", "Estrutura Analítica do Projeto: divisão da obra em etapas"],
+    ["WBS", "O mesmo que EAP, em inglês"]
+  ]],
+  ["Padrões de construção", [
+    ["R1, R8, R16", "Padrões residenciais do CUB"],
+    ["PP-4", "Prédio popular de 4 pavimentos"],
+    ["CSL", "Comercial, salas e lojas"],
+    ["NBR", "Norma técnica brasileira"]
+  ]],
+  ["Documentos e licenças", [
+    ["SPE", "Sociedade de Propósito Específico"],
+    ["CNPJ", "Cadastro Nacional da Pessoa Jurídica"],
+    ["ART", "Anotação de Responsabilidade Técnica (engenharia)"],
+    ["RRT", "Registro de Responsabilidade Técnica (arquitetura)"],
+    ["LP, LI, LO", "Licenças ambientais prévia, de instalação e de operação"],
+    ["SPT", "Sondagem do solo"],
+    ["CNO", "Cadastro Nacional de Obras"],
+    ["AVCB", "Auto de Vistoria do Corpo de Bombeiros"],
+    ["SPDA", "Sistema de para-raios"],
+    ["CND", "Certidão Negativa de Débitos"],
+    ["IPTU", "Imposto Predial e Territorial Urbano"],
+    ["ITBI", "Imposto sobre Transmissão de Bens Imóveis"],
+    ["RET", "Regime Especial de Tributação"],
+    ["NF", "Nota fiscal"]
+  ]]
+];
+function siglasView() {
+  setPage("Siglas","LEGENDA");
+  return SIGLAS.map(([grupo,itens])=>`<div class="panel table-wrap"><div class="panel-head"><h3>${grupo}</h3></div><table><tbody>${itens.map(([s,d])=>`<tr><td><strong>${s}</strong></td><td>${d}</td></tr>`).join("")}</tbody></table></div>`).join("");
+}
 const PROJECT_ROUTES=["dashboard","obras","project","cronogramas","curva","diario","financeiro","documentos","relatorios"];
 function render() {
   if(chart) { chart.destroy(); chart=null; }
-  const views={dashboard,lancamentos:GMUI.inbox,obras,project:projectPage,cronogramas,curva,diario,financeiro,documentos,relatorios,configuracoes:GMUI.settings};
+  const views={dashboard,lancamentos:GMUI.inbox,obras,project:projectPage,cronogramas,curva,diario,financeiro,documentos,relatorios,configuracoes:GMUI.settings,siglas:siglasView};
   if(GMData.remote){
     // Obras vêm do banco. Antes do login nada é carregado.
     if(document.querySelector("#appShell").hidden) return;
