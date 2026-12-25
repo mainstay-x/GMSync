@@ -169,13 +169,14 @@ window.GMData = (function () {
 
   async function loadRemote() {
     const simple = ["projects", "categories", "teams", "senders"];
-    const [lists, entries] = await Promise.all([
+    const entryRows = () => client
+      .from(TABLES.entries)
+      .select("*, purchase:gmsync_purchases(*), items:gmsync_purchase_items(*), labor:gmsync_labor(*)")
+      .order("created_at", { ascending: false });
+    const [lists, entries, photos] = await Promise.all([
       Promise.all(simple.map((name) => client.from(TABLES[name]).select("*").order("name"))),
-      client
-        .from(TABLES.entries)
-        .select("*, purchase:gmsync_purchases(*), items:gmsync_purchase_items(*), labor:gmsync_labor(*)")
-        .order("created_at", { ascending: false })
-        .limit(500),
+      entryRows().neq("kind", "photo").limit(500),
+      entryRows().eq("kind", "photo").limit(1000),
     ]);
     const stuckBefore = new Date(Date.now() - STUCK_MS).toISOString();
     const messages = await client
@@ -199,7 +200,8 @@ window.GMData = (function () {
       next[simple[index]] = result.data;
     });
     fail(entries.error);
-    for (const row of entries.data) {
+    fail(photos.error);
+    for (const row of [...entries.data, ...photos.data].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))) {
       const { purchase, items, labor, ...entry } = row;
       next.entries.push(entry);
       const purchases = Array.isArray(purchase) ? purchase : purchase ? [purchase] : [];

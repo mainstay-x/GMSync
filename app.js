@@ -256,9 +256,9 @@ function projectPage() {
   const p=project();
   if(!p){setPage("Obras","PORTFÓLIO");return `<div class="panel"><div class="empty">Nenhum empreendimento cadastrado ainda.<br><br><button class="primary-btn" data-action="new-project">+ Novo empreendimento</button></div></div>`;}
   const c=calc(p); setPage(p.name,"DETALHES DA OBRA");
-  const tabs=[["overview","Visão geral"],["curve","Curva S"],["schedule","Cronograma"],["finance","Financeiro"],["diary","Diário"],["documents","Documentos"],["report","Relatórios"]].filter(([id])=>!BETA_HIDDEN_TABS.includes(id));
+  const tabs=[["overview","Visão geral"],["curve","Curva S"],["schedule","Cronograma"],["finance","Financeiro"],["diary","Diário"],["gallery","Galeria"],["documents","Documentos"],["report","Relatórios"]].filter(([id])=>!BETA_HIDDEN_TABS.includes(id));
   if(BETA_HIDDEN_TABS.includes(projectTab)) projectTab="overview";
-  let content={overview:projectOverview,curve:curveView,schedule:scheduleView,finance:financeView,diary:diaryView,documents:documentsView,report:reportView}[projectTab](p);
+  let content={overview:projectOverview,curve:curveView,schedule:scheduleView,finance:financeView,diary:diaryView,gallery:(p)=>GMUI.gallery(p.id),documents:documentsView,report:reportView}[projectTab](p);
   return `<div class="project-hero"><div><span class="eyebrow">${p.client}</span><h2>${p.name}</h2><p>${p.location} · Responsável: ${p.manager}</p></div><div class="actions">${statusBadge(c.status)}<button class="secondary-btn" data-action="edit-project">Editar</button><button class="ghost-btn" data-action="duplicate-project">Duplicar</button><button class="ghost-btn danger-btn" data-action="delete-project">Excluir</button></div></div>
   <div class="metric-strip">${metric("Orçamento",money.format(p.budget))}${metric("Planejado",p.planned+"%")}${metric("Realizado",p.actual+"%",c.variance>=0?"delta-up":"delta-down")}${metric("SPI",number.format(c.spi))}${metric("CPI",number.format(c.cpi))}${metric("Dias restantes",c.remaining)}${metric("Conclusão projetada",c.projectedEnd?dateFmt.format(c.projectedEnd):"—")}</div>
   ${pendingBanner(p)}

@@ -305,15 +305,26 @@ window.GMUI = (function () {
       <tbody>${table || `<tr><td colspan="6" class="empty">Nenhuma mão de obra lançada ainda.</td></tr>`}</tbody></table></div>`;
   }
 
+  function photoGrid(photos) {
+    return `<div class="gm-gallery">${photos.map((entry) => `<button class="gm-photo" data-gm="open" data-id="${esc(entry.id)}" data-gm-media-box>
+        <img alt="${esc(entry.summary)}" loading="lazy" data-gm-media="${esc(entry.media_path)}">
+        <span><strong>${esc(entry.summary)}</strong><small>${dayLabel(entry.occurred_on)}</small></span></button>`).join("")}</div>`;
+  }
+
+  /** Galeria de fotos de uma obra. */
+  function gallery(projectId) {
+    const photos = D.cache ? D.cache.entries.filter((entry) => entry.kind === "photo" && entry.media_path && entry.project_id === projectId) : [];
+    requestAnimationFrame(hydrateMedia);
+    return `<div class="panel"><div class="panel-head"><div><h3>Galeria de fotos</h3><p>${photos.length} foto(s)</p></div></div><div class="panel-body">${
+      photos.length ? photoGrid(photos) : `<div class="empty">Nenhuma foto desta obra ainda. Envie pelo WhatsApp do Corex.</div>`}</div></div>`;
+  }
+
   function photosTab() {
     const photos = D.cache.entries.filter((entry) => entry.kind === "photo" && entry.media_path && matchesProject(entry));
     const groups = D.cache.projects.map((p) => ({ id: p.id, name: p.name })).concat([{ id: null, name: "Sem obra" }])
       .map((group) => ({ ...group, photos: photos.filter((entry) => (entry.project_id || null) === group.id) }))
       .filter((group) => group.photos.length);
-    const html = groups.map((group) => `<div class="gm-gallery-group"><h3>${esc(group.name)} <small>${group.photos.length} foto(s)</small></h3><div class="gm-gallery">${
-      group.photos.map((entry) => `<button class="gm-photo" data-gm="open" data-id="${esc(entry.id)}" data-gm-media-box>
-        <img alt="${esc(entry.summary)}" loading="lazy" data-gm-media="${esc(entry.media_path)}">
-        <span><strong>${esc(entry.summary)}</strong><small>${dayLabel(entry.occurred_on)}</small></span></button>`).join("")}</div></div>`).join("");
+    const html = groups.map((group) => `<div class="gm-gallery-group"><h3>${esc(group.name)} <small>${group.photos.length} foto(s)</small></h3>${photoGrid(group.photos)}</div>`).join("");
     return `<div class="filter-row gm-toolbar">${projectFilter()}<span class="gm-total">${photos.length} foto(s)</span></div>
       ${html || `<div class="panel"><div class="empty">Nenhuma foto recebida ainda. As fotos enviadas pelo WhatsApp aparecem aqui, separadas por obra.</div></div>`}`;
   }
@@ -722,5 +733,5 @@ window.GMUI = (function () {
     if (event.key === "Enter" && event.target.matches?.("tr.gm-row")) openEntry(event.target.dataset.id);
   });
 
-  return { inbox, settings, costRows, pendingCount, reload, waiting, clear() { draft = null; } };
+  return { inbox, settings, costRows, gallery, pendingCount, reload, waiting, clear() { draft = null; } };
 })();
