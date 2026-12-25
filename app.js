@@ -279,7 +279,41 @@ function projectOverview(p) {
   <div class="panel"><div class="panel-head"><div><h3>Valor agregado</h3><p>Indicadores em 23/07/2026</p></div></div><div class="panel-body"><div class="ranking-list">${[
     ["PV · Valor planejado",money.format(c.pv)],["EV · Valor agregado",money.format(c.ev)],["AC · Custo real",money.format(c.ac)],["Variação de custo",money.format(c.costVariance)],["EAC · Custo final",money.format(c.eac)],["Prazo consumido",number.format(c.consumed)+"%"]
   ].map((x,i)=>`<div class="ranking-item"><span class="rank">${i+1}</span><strong>${x[0]}</strong><span>${x[1]}</span></div>`).join("")}</div></div></div></div>
-  <div class="grid-equal"><div class="panel"><div class="panel-head"><h3>Resumo executivo</h3></div><div class="panel-body"><p>${executiveSummary(p)}</p><button class="primary-btn" data-action="scenario">Simular cenário</button></div></div><div class="panel"><div class="panel-head"><h3>Alertas da obra</h3></div><div class="panel-body"><div class="alert-list">${alertItems(alerts().filter(a=>a.project===p.name).slice(0,3))}</div></div></div></div>`;
+  <div class="panel plan-panel"><div class="panel-head"><h3>Resumo executivo</h3></div><div class="panel-body"><p>${executiveSummary(p)}</p><button class="primary-btn" data-action="scenario">Simular cenário</button></div>${planSection(p)}</div>
+  <div class="panel"><div class="panel-head"><h3>Alertas da obra</h3></div><div class="panel-body"><div class="alert-list">${alertItems(alerts().filter(a=>a.project===p.name).slice(0,3))}</div></div></div>`;
+}
+const planos = {};
+const texto = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const diaBr = v => /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v.split("-").reverse().slice(0,2).join("/") : texto(v || "—");
+function carregarPlano(id) {
+  if(planos[id]) return;
+  planos[id]={loading:true};
+  GMData.loadPlan(id).then(row=>{planos[id]={row}}).catch(error=>{planos[id]={error:error.message}}).then(()=>{ if(route==="project"&&selectedProjectId===id) render(); });
+}
+function gerarPlano(id) {
+  const anterior=planos[id]?.row;
+  planos[id]={row:anterior,gerando:true}; render();
+  GMData.generatePlan(id).then(row=>{planos[id]={row};toast("Plano de ação gerado.")}).catch(error=>{planos[id]={row:anterior,error:error.message}}).then(()=>render());
+}
+function planoDetalhe(row) {
+  const plano=row.plan, tabela=(titulos,linhas)=>`<div class="table-wrap"><table><thead><tr>${titulos.map(t=>`<th>${t}</th>`).join("")}</tr></thead><tbody>${linhas}</tbody></table></div>`;
+  return `<p>${texto(plano.resumo)}</p>
+    ${(plano.acoes||[]).length?`<ul>${plano.acoes.map(a=>`<li>${texto(a)}</li>`).join("")}</ul>`:""}
+    <h4>Próximos 14 dias · previsão para ${texto(plano.local)}</h4>
+    ${tabela(["Dia","Tempo","Atividades","Mão de obra","Material"],(plano.dias||[]).map(d=>`<tr><td><strong>${diaBr(d.data)}</strong><br>${texto(d.semana)}</td><td>${texto(d.chance_chuva??"—")}% chuva<br>${texto(d.chuva_mm??"—")} mm · ${texto(d.temperatura_max??"—")}°</td><td>${texto(d.atividades||"—")}</td><td>${texto(d.mao_de_obra||"—")}</td><td>${texto(d.material||"—")}</td></tr>`).join(""))}
+    <h4>Compras</h4>
+    ${tabela(["Material","Quantidade","Comprar até","Antecedência","Usar em"],(plano.compras||[]).map(c=>`<tr><td>${texto(c.material)}</td><td>${texto(c.quantidade)}</td><td><strong>${diaBr(c.comprar_ate)}</strong></td><td>${texto(c.antecedencia_dias)} dia(s)</td><td>${diaBr(c.usar_em)}</td></tr>`).join(""))}
+    <h4>Profissionais</h4>
+    ${tabela(["Função","Quantidade","Dias"],(plano.profissionais||[]).map(x=>`<tr><td>${texto(x.funcao)}</td><td>${texto(x.quantidade)}</td><td>${texto(x.dias)}</td></tr>`).join(""))}
+    <small>Gerado por IA em ${new Date(row.created_at).toLocaleDateString("pt-BR")}. Quantidades e prazos são estimativas.</small>`;
+}
+function planSection(p) {
+  const c=calc(p);
+  const [cor,titulo]=c.spi<.9?["vermelho","Obra atrasada"]:p.actual>p.planned?["verde","Acima do esperado"]:["amarelo",c.spi<1?"Quase atrasando":"Dentro do esperado"];
+  if(GMData.remote) carregarPlano(p.id);
+  const estado=planos[p.id]||{};
+  const corpo=estado.row?planoDetalhe(estado.row):`<p>${estado.loading?"Carregando…":"Ainda não há plano de ação para esta obra."}</p>`;
+  return `<div class="plan plan-${cor}"><div class="plan-head"><h3>Plano de ação · ${titulo}</h3><button class="secondary-btn" data-action="gerar-plano" ${estado.gerando?"disabled":""}>${estado.gerando?"Gerando, leva até 1 minuto…":estado.row?"Atualizar plano":"Gerar plano com IA"}</button></div>${estado.error?`<p class="plan-erro">${texto(estado.error)}</p>`:""}${corpo}</div>`;
 }
 function executiveSummary(p) {
   const c=calc(p);
@@ -464,6 +498,7 @@ function actions(action) {
   if(action==="add-diary") return diaryModal();
   if(action==="report"){selectedProjectId="logistico";projectTab="report";return navigate("project");}
   if(action==="print") return window.print();
+  if(action==="gerar-plano"){gerarPlano(project().id);return;}
   if(action==="reset-demo"){if(confirm("Restaurar todos os dados de demonstração?")){state=clone(DEMO);saveState("Dados restaurados.");renderNav();render();}return;}
   if(action==="save-settings") return toast("Preferências salvas.");
   if(action==="add-activity") return toast("Use a edição direta para atualizar o cronograma.");

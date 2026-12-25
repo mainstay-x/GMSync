@@ -9,3 +9,6 @@ verify_jwt = false
 # Reprocessamento: confere a chave service_role ou o login de administrador por conta própria.
 [functions.gmsync-process]
 verify_jwt = false
+
+[functions.gmsync-plano]
+verify_jwt = false

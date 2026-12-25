@@ -106,3 +106,14 @@ body:has(#appShell[hidden]) .mobile-nav { display: none; }
 }
 .kpi-grid.dash { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 900px) { .kpi-grid.dash { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.plan-panel { margin-bottom: 18px; }
+.plan { padding: 18px 20px; border-top: 1px solid var(--line); }
+.plan-vermelho { background: #fbefee; }
+.plan-amarelo { background: #fcf7e8; }
+.plan-verde { background: #eef6f1; }
+.plan-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.plan h4 { margin: 18px 0 8px; }
+.plan p, .plan li { font-size: 13px; line-height: 1.55; }
+.plan table { background: var(--card); }
+.plan td { vertical-align: top; }
+.plan-erro { color: var(--danger, #a45c59); }

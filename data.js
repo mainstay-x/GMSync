@@ -372,6 +372,23 @@ window.GMData = (function () {
     await load();
   }
 
+  async function loadPlan(projectId) {
+    if (!remote) return null;
+    const result = await client.from("gmsync_action_plans").select("plan, created_at").eq("project_id", projectId).maybeSingle();
+    fail(result.error);
+    return result.data;
+  }
+  async function generatePlan(projectId) {
+    if (!remote) throw new Error("O plano de ação só funciona com o banco de dados ligado.");
+    const result = await client.functions.invoke("gmsync-plano", { body: { project_id: projectId } });
+    if (result.error) {
+      let detail = result.error.message;
+      try { detail = (await result.error.context.json()).erro || detail; } catch (_error) { detail = result.error.message; }
+      throw new Error(detail);
+    }
+    return result.data;
+  }
+
   async function signIn(username, password) {
     await ready;
     const email = `${String(username).trim().toLowerCase()}@${LOGIN_DOMAIN}`;
@@ -396,6 +413,6 @@ window.GMData = (function () {
   return {
     remote,
     get cache() { return cache; },
-    load, save, replaceChildren, remove, approvePending, rejectPending, mediaUrl, reprocess, projectViews, saveProject, signIn, signOut, hasSession, resetDemo,
+    load, save, replaceChildren, remove, approvePending, rejectPending, loadPlan, generatePlan, mediaUrl, reprocess, projectViews, saveProject, signIn, signOut, hasSession, resetDemo,
   };
 })();
