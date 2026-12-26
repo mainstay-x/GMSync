@@ -32,3 +32,4 @@
 @media (max-width: 760px) {
   .cx-service-head, .cx-service summary, .cx-service-total { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(80px, 1fr)); font-size: 11px; }
 }
+.fin-segment { margin-bottom: 14px; }
