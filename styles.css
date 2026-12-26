@@ -153,9 +153,9 @@ button { color: inherit; }
 .ranking-item span { font-weight: 700; }
 .status { display: inline-flex; align-items: center; gap: 5px; width: fit-content; padding: 5px 9px; border-radius: 20px; font-size: 10px; font-weight: 800; white-space: nowrap; }
 .status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.status.saudável { color: var(--green); background: var(--green-soft); }
-.status.atenção, .status.risco-financeiro { color: var(--amber); background: var(--amber-soft); }
-.status.atrasada, .status.crítica { color: var(--danger); background: var(--danger-soft); }
+.status.saudavel { color: var(--green); background: var(--green-soft); }
+.status.atencao, .status.risco-financeiro { color: var(--amber); background: var(--amber-soft); }
+.status.atrasada, .status.critica { color: var(--danger); background: var(--danger-soft); }
 .table-wrap { overflow: auto; }
 table { width: 100%; border-collapse: collapse; min-width: 800px; }
 th { padding: 11px 14px; background: #f2f6f7; color: var(--muted); font-size: 9px; letter-spacing: .6px; text-transform: uppercase; text-align: left; white-space: nowrap; cursor: default; }
