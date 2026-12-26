@@ -427,6 +427,13 @@ window.GMData = (function () {
     return result.data;
   }
 
+  /** Altera linhas de uma tabela (usado pela importação de planilha). */
+  async function patch(table, column, value, values) {
+    await ready;
+    const result = await client.from(table).update(values).eq(column, value);
+    fail(result.error);
+  }
+
   async function signOut() {
     profileCache = null;
     await ready;
@@ -447,6 +454,6 @@ window.GMData = (function () {
     remote,
     get cache() { return cache; },
     load, save, replaceChildren, remove, approvePending, rejectPending, loadPlan, generatePlan, mediaUrl, reprocess, projectViews, saveProject, signIn, signOut, hasSession, resetDemo,
-    profile, reauth, query,
+    profile, reauth, query, patch,
   };
 })();

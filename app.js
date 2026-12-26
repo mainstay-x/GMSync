@@ -261,10 +261,10 @@ function projectPage() {
   const p=project();
   if(!p){setPage("Obras","PORTFÓLIO");return `<div class="panel"><div class="empty">Nenhum empreendimento cadastrado ainda.<br><br><button class="primary-btn" data-action="new-project">+ Novo empreendimento</button></div></div>`;}
   const c=calc(p); setPage(p.name,"DETALHES DA OBRA");
-  const tabs=[["overview","Visão geral"],["costs","Custos"],["budget","Orçamento"],["quotes","Cotações"],["curve","Curva S"],["schedule","Cronograma"],["finance","Financeiro"],["diary","Diário"],["gallery","Galeria"],["documents","Documentos"],["report","Relatórios"]].filter(([id])=>!BETA_HIDDEN_TABS.includes(id));
+  const tabs=[["overview","Visão geral"],["curve","Curva S"],["schedule","Cronograma"],["finance","Financeiro"],["diary","Diário"],["gallery","Galeria"],["documents","Documentos"],["report","Relatórios"]].filter(([id])=>!BETA_HIDDEN_TABS.includes(id));
   if(BETA_HIDDEN_TABS.includes(projectTab)) projectTab="overview";
-  let content={overview:projectOverview,costs:GMCustos.costsView,budget:GMCustos.budgetView,quotes:GMCustos.quotesView,curve:curveView,schedule:scheduleView,finance:financeView,diary:diaryView,gallery:(p)=>GMUI.gallery(p.id),documents:documentsView,report:reportView}[projectTab](p);
-  return `<div class="project-hero"><div><span class="eyebrow">${p.client}</span><h2>${p.name}</h2><p>${p.location} · Responsável: ${p.manager}</p></div><div class="actions">${statusBadge(c.status)}<button class="secondary-btn" data-action="edit-project">Editar</button><button class="ghost-btn" data-action="duplicate-project">Duplicar</button><button class="ghost-btn danger-btn" data-action="delete-project">Excluir</button></div></div>
+  let content={overview:projectOverview,curve:curveView,schedule:scheduleView,finance:financeView,diary:diaryView,gallery:(p)=>GMUI.gallery(p.id),documents:documentsView,report:reportView}[projectTab](p);
+  return `<div class="project-hero"><div><span class="eyebrow">${p.client}</span><h2>${p.name}</h2><p>${p.location} · Responsável: ${p.manager}</p></div><div class="actions">${statusBadge(c.status)}${GMData.remote?`<button class="secondary-btn" data-action="export-pending">Exportar pendências</button><button class="secondary-btn" data-action="import-pending">Importar planilha</button>`:""}<button class="secondary-btn" data-action="edit-project">Editar</button><button class="ghost-btn" data-action="duplicate-project">Duplicar</button><button class="ghost-btn danger-btn" data-action="delete-project">Excluir</button></div></div>
   <div class="metric-strip">${metric("Orçamento",p.budget?money.format(p.budget):"—")}${metric("Planejado",p.planned+"%")}${metric("Realizado",p.actual+"%",c.variance>=0?"delta-up":"delta-down")}${metric("SPI",p.budget?number.format(c.spi):"—")}${metric("CPI",p.budget?number.format(c.cpi):"—")}${metric("Dias restantes",c.remaining)}${metric("Conclusão projetada",c.projectedEnd?dateFmt.format(c.projectedEnd):"—")}</div>
   ${pendingBanner(p)}
   <div class="tabs">${tabs.map(([id,label])=>`<button class="tab ${projectTab===id?"active":""}" data-tab="${id}">${label}</button>`).join("")}</div>${content}`;
@@ -347,7 +347,13 @@ function scheduleView(p) {
   <div class="metric-strip schedule-cost-summary">${metric("Orçado por etapas",money.format(budgeted))}${metric("Custo real por etapas","Não classificado")}</div>
   <div class="panel"><div class="panel-head"><div><h3>Etapas da obra</h3><p>Marque cada etapa como concluída quando o serviço estiver finalizado.</p></div></div><div class="table-wrap"><table class="schedule-table"><thead><tr><th>WBS</th><th>Etapa</th><th>Disciplina</th><th>Início</th><th>Término</th><th>Orçado</th><th>Custo real</th><th>Situação</th></tr></thead><tbody>${p.activities.map((a,i)=>{const done=typeof a[9]==="boolean"?a[9]:Number(a[8])>=100;return `<tr><td>${a[0]}</td><td><strong>${a[1]}</strong></td><td>${a[2]}</td><td>${fmtDate(a[4])}</td><td>${fmtDate(a[5])}</td><td>${money.format(p.budget*Number(a[6])/100)}</td><td><span class="unclassified-cost">Não classificado</span></td><td><select class="stage-status ${done?"is-done":""}" data-index="${i}" aria-label="Situação de ${a[1]}"><option value="false" ${!done?"selected":""}>Não concluída</option><option value="true" ${done?"selected":""}>Concluída</option></select></td></tr>`}).join("")}</tbody></table></div></div>`;
 }
+let financeSection="costs";
 function financeView(p) {
+  if(GMData.remote){
+    const parts=[["costs","Custos"],["budget","Orçamento"],["quotes","Cotações"]];
+    const view={costs:GMCustos.costsView,budget:GMCustos.budgetView,quotes:GMCustos.quotesView}[financeSection]||GMCustos.costsView;
+    return `<div class="gm-segment fin-segment">${parts.map(([id,label])=>`<button class="${financeSection===id?"active":""}" data-fin="${id}">${label}</button>`).join("")}</div>${view(p)}`;
+  }
   const entries=state.financials.filter(f=>f.project===p.id);
   return `<div class="section-head"><div><h2>Controle financeiro</h2><p>Custos, compromissos e projeção da obra.</p></div><button class="primary-btn" data-action="add-cost">+ Novo custo</button></div><div class="kpi-grid">${kpi("Custo realizado",money.format(p.cost),"AC acumulado","◇")}${kpi("Valor agregado",money.format(calc(p).ev),"EV acumulado","↗")}${kpi("CPI",number.format(calc(p).cpi),calc(p).cpi<1?"Acima do valor produzido":"Eficiência positiva","◎",calc(p).cpi<.9?"warn":"good")}${kpi("Projeção final",money.format(calc(p).eac),"Estimate at Completion","⌁")}</div><div class="panel table-wrap"><table><thead><tr><th>Data</th><th>Categoria</th><th>Fornecedor</th><th>Descrição</th><th>Planejado</th><th>Realizado</th><th>Status</th><th>Documento</th></tr></thead><tbody>${GMUI.costRows(p.id)}${entries.map(f=>`<tr><td>${fmtDate(f.date)}</td><td>${f.category}</td><td>${f.supplier}</td><td>${f.description}</td><td>${money.format(f.planned)}</td><td>${money.format(f.actual)}</td><td>${statusBadge(f.status==="Pago"?"Saudável":"Atenção")}</td><td>${f.document}</td></tr>`).join("")}</tbody></table></div>`;
 }
@@ -510,6 +516,7 @@ function bind() {
   if(route==="investidores") GMInvest.bind();
   document.querySelectorAll("[data-open-project]").forEach(b=>b.onclick=e=>{e.stopPropagation();selectedProjectId=b.dataset.openProject;projectTab="overview";navigate("project")});
   document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{projectTab=b.dataset.tab;render()});
+  document.querySelectorAll("[data-fin]").forEach(b=>b.onclick=()=>{financeSection=b.dataset.fin;render()});
   document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{projectView=b.dataset.view;render()});
   document.querySelectorAll("[data-action]").forEach(b=>b.onclick=()=>actions(b.dataset.action));
   document.querySelectorAll(".stage-status").forEach(input=>input.onchange=()=>updateStageStatus(Number(input.dataset.index),input.value==="true"));
@@ -522,6 +529,8 @@ function bindProjectOpen(){document.querySelectorAll("[data-open-project]").forE
 function actions(action) {
   const p=project();
   if(action==="new-project") return GMWizard.open();
+  if(action==="export-pending"){toast("Gerando a planilha de pendências…");GMPend.exportFile(p).then(r=>toast(`Planilha gerada: ${r.lines} lançamento(s), ${r.fields} campo(s) do cadastro, ${r.stages} etapa(s) e ${r.quotes} cotação(ões).`)).catch(e=>toast("Não foi possível gerar: "+e.message));return;}
+  if(action==="import-pending"){const input=document.createElement("input");input.type="file";input.accept=".xlsx,.xls";input.onchange=()=>{const file=input.files[0];if(!file)return;toast("Importando a planilha…");GMPend.importFile(p,file).then(r=>{render();openModal("Planilha importada",`<div class="pend-result"><p><strong>${r.lines}</strong> lançamento(s), <strong>${r.fields}</strong> campo(s) do cadastro, <strong>${r.stages}</strong> etapa(s) e <strong>${r.quotes}</strong> preço(s) de cotação atualizados.</p>${r.warnings.length?`<p><strong>Não importado:</strong></p><ul>${r.warnings.map(w=>`<li>${w.replace(/</g,"&lt;")}</li>`).join("")}</ul>`:"<p>Tudo importado sem erros.</p>"}</div>`);}).catch(e=>toast("Não foi possível importar: "+e.message));};input.click();return;}
   if(action==="edit-project") return GMWizard.open(p);
   if(action==="complete-project") return GMWizard.openPending(p);
   if(action==="duplicate-project"){const copy=clone(p);copy.id=p.id+"-"+Date.now();copy.name+=" — Cópia";if(copy.cadastro)copy.cadastro.nome=copy.name;if(!GMData.remote)state.projects.push(copy);saveState("Obra duplicada.",copy);return navigate("obras");}
