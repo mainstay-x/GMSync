@@ -1,0 +1,34 @@
+.cx-kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.cx-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.cx-table { min-width: 0; }
+.cx-table .num { text-align: right; white-space: nowrap; }
+.cx-table tfoot td { border-top: 1px solid var(--line-strong); background: var(--surface); }
+.cx-table td .progress { min-width: 70px; }
+.cx-review td { background: var(--amber-soft, #f8f0df); }
+.cx-reasons { color: var(--amber, #b27835) !important; }
+.cx-flag { display: inline-block; padding: 1px 6px; border-radius: 4px; background: var(--danger-soft, #f6e9e8); color: var(--danger, #a45c59); font-size: 10px; font-weight: 600; }
+.cx-sub { display: block; color: var(--muted); font-size: 10px; }
+.cx-best { color: var(--green, #2e806b); font-weight: 700; }
+.cx-tot { display: grid; gap: 2px; }
+.cx-tot span { color: var(--muted); font-size: 10px; font-weight: 400; }
+.cx-services { padding: 0 18px 12px; }
+.cx-service-head, .cx-service summary, .cx-service-total { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(110px, 1fr)); gap: 12px; align-items: center; padding: 11px 4px; }
+.cx-service-head { color: var(--muted); font-size: 9px; letter-spacing: .6px; text-transform: uppercase; border-bottom: 1px solid var(--line); }
+.cx-service { border-bottom: 1px solid var(--line); }
+.cx-service summary { cursor: pointer; list-style: none; font-size: 12px; }
+.cx-service summary::-webkit-details-marker { display: none; }
+.cx-service summary span:first-child::before { content: "▸"; display: inline-block; width: 16px; color: var(--muted); transition: transform .15s; }
+.cx-service[open] summary span:first-child::before { transform: rotate(90deg); }
+.cx-service .num, .cx-service-total .num, .cx-service-head .num { text-align: right; }
+.cx-service .table-wrap { margin: 0 0 12px 16px; border: 1px solid var(--line); }
+.cx-service-total { font-size: 13px; }
+.iv-lock { max-width: 520px; }
+.iv-lock h3 { margin: 0 0 6px; }
+.iv-lock p { color: var(--muted); }
+.iv-form { display: flex; gap: 10px; margin-top: 14px; }
+.iv-form input { flex: 1; min-height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); background: #fff; }
+.iv-msg { color: var(--danger, #a45c59) !important; margin-top: 10px; }
+.iv-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 10px 14px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; }
+@media (max-width: 760px) {
+  .cx-service-head, .cx-service summary, .cx-service-total { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(80px, 1fr)); font-size: 11px; }
+}

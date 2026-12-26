@@ -1,5 +1,6 @@
 /* GMSync — gestão de obras (versão beta) */
-const ANALYSIS_DATE = new Date("2026-07-23T12:00:00");
+const ANALYSIS_DATE = new Date(new Date().toISOString().slice(0, 10) + "T12:00:00");
+const TODAY = ANALYSIS_DATE.toISOString().slice(0, 10);
 const STORAGE_KEY = "gmsync-control-v1";
 // Dados e sessão gravados com o nome antigo do sistema passam para as chaves novas.
 for (const [store, from, to] of [[localStorage, "obraflow-control-v1", STORAGE_KEY], [localStorage, "obraflow-remember-login", "gmsync-remember-login"], [sessionStorage, "obraflow-authenticated", "gmsync-authenticated"]]) {
@@ -12,7 +13,7 @@ const dateFmt = new Intl.DateTimeFormat("pt-BR");
 
 const NAV = [
   ["dashboard", "⌂", "Dashboard"], ["lancamentos", "✉", "Lançamentos"], ["obras", "▦", "Obras"], ["cronogramas", "≡", "Cronogramas"],
-  ["curva", "⌁", "Curva S"], ["diario", "☷", "Diário de Obra"], ["financeiro", "◇", "Financeiro"],
+  ["curva", "⌁", "Curva S"], ["diario", "☷", "Diário de Obra"], ["financeiro", "◇", "Financeiro"], ["investidores", "◈", "Investidores"],
   ["documentos", "▤", "Documentos"], ["relatorios", "▧", "Relatórios"], ["configuracoes", "⚙", "Configurações"]
 ].filter(([id]) => !["cronogramas", "curva", "documentos", "relatorios"].includes(id));
 // Telas sem dados reais, ocultas na versão beta (menu e abas da obra).
@@ -152,10 +153,10 @@ function greeting() {
 function project(id=selectedProjectId) { return state.projects.find(p => p.id === id) || state.projects[0]; }
 function calc(p) {
   const pv = p.budget * p.planned / 100, ev = p.budget * p.actual / 100, ac = p.cost;
-  const spi = pv ? ev / pv : 1, cpi = ac ? ev / ac : 1, eac = cpi ? p.budget / cpi : p.budget;
+  const spi = pv ? ev / pv : 1, cpi = ac && p.budget ? ev / ac : 1, eac = cpi ? p.budget / cpi : p.budget;
   const dated = Boolean(p.start && p.end); // obra cadastrada sem prazo ainda
-  const duration = dated ? daysBetween(p.start,p.end) : 0, consumed = dated && duration ? clamp(daysBetween(p.start,"2026-07-23")/duration*100) : 0;
-  const remaining = dated ? Math.max(0, daysBetween("2026-07-23",p.end)) : 0;
+  const duration = dated ? daysBetween(p.start,p.end) : 0, consumed = dated && duration ? clamp(daysBetween(p.start,TODAY)/duration*100) : 0;
+  const remaining = dated ? Math.max(0, daysBetween(TODAY,p.end)) : 0;
   const delay = spi < 1 ? Math.round((1/spi-1) * remaining) : 0;
   const projectedEnd = dated ? new Date(new Date(p.end+"T12:00:00").getTime()+delay*86400000) : null;
   let status = "Saudável";
@@ -172,7 +173,7 @@ function alerts() {
     if (p.actual < p.planned) out.push({level:c.spi<.9?"high":"medium", project:p.name, text:`Realizado ${p.actual}% abaixo do planejado de ${p.planned}%.`, action:"Revisar sequência e recursos das atividades críticas."});
     if (c.spi < .9) out.push({level:"high", project:p.name, text:`SPI em ${number.format(c.spi)}, indicando atraso relevante.`, action:"Aplicar plano de recuperação do prazo."});
     if (c.cpi < .9) out.push({level:"high", project:p.name, text:`CPI em ${number.format(c.cpi)}: custo acima do valor produzido.`, action:"Revisar contratos, produtividade e compras."});
-    if (p.cost > c.pv) out.push({level:"medium", project:p.name, text:"Custo realizado superior ao valor planejado acumulado.", action:"Validar medições e compromissos financeiros."});
+    if (p.budget && p.cost > c.pv) out.push({level:"medium", project:p.name, text:"Custo realizado superior ao valor planejado acumulado.", action:"Validar medições e compromissos financeiros."});
     if (c.delay > 0) out.push({level:c.delay>30?"high":"medium", project:p.name, text:`Conclusão projetada ${c.delay} dias após o contrato.`, action:"Simular reforço de equipe e jornadas adicionais."});
     const pend = GMWizard.pending(p);
     if (pend.min.length || pend.plan.length) out.push({level:"medium", project:p.name, text:`Cadastro com ${pend.min.length + pend.plan.length} pendência(s) para a Curva S e o controle da obra.`, action:"Completar o cadastro do empreendimento."});
@@ -189,14 +190,18 @@ function statusBadge(s) { return `<span class="status ${slug(s)}">${s}</span>`; 
 function progress(value, planned) { return `<div class="progress ${value < planned ? "warn":""}"><span style="width:${clamp(value)}%"></span></div>`; }
 function setPage(title, eyebrow="GESTÃO DE OBRAS") { document.querySelector("#pageTitle").textContent=title; document.querySelector("#breadcrumb").textContent=eyebrow; }
 function navigate(to, id) {
+  if(route==="investidores"&&to!=="investidores") GMInvest.lock();
   route=to; if(id) selectedProjectId=id;
   document.querySelector("#sidebar").classList.remove("open");
   renderNav(); render();
 }
+let isFounder = false;
+let userFirstName = GMData.remote ? "" : "Gerson";
+const visibleNav = () => NAV.filter(([id]) => id !== "investidores" || isFounder);
 function renderNav() {
-  const html = NAV.map(([id,icon,label])=>`<button class="nav-item ${route===id||(route==="project"&&id==="obras")?"active":""}" data-route="${id}"><span class="nav-icon">${icon}</span><span class="nav-label">${label}</span>${id==="lancamentos"&&GMUI.pendingCount()?`<span class="gm-count">${GMUI.pendingCount()}</span>`:""}</button>`).join("");
+  const html = visibleNav().map(([id,icon,label])=>`<button class="nav-item ${route===id||(route==="project"&&id==="obras")?"active":""}" data-route="${id}"><span class="nav-icon">${icon}</span><span class="nav-label">${label}</span>${id==="lancamentos"&&GMUI.pendingCount()?`<span class="gm-count">${GMUI.pendingCount()}</span>`:""}</button>`).join("");
   document.querySelector("#mainNav").innerHTML=html;
-  document.querySelector("#mobileNav").innerHTML=NAV.slice(0,5).map(([id,icon,label])=>`<button class="nav-item ${route===id||(route==="project"&&id==="obras")?"active":""}" data-route="${id}"><span class="nav-icon">${icon}</span><span class="nav-label">${label.split(" ")[0]}</span></button>`).join("");
+  document.querySelector("#mobileNav").innerHTML=visibleNav().slice(0,5).map(([id,icon,label])=>`<button class="nav-item ${route===id||(route==="project"&&id==="obras")?"active":""}" data-route="${id}"><span class="nav-icon">${icon}</span><span class="nav-label">${label.split(" ")[0]}</span></button>`).join("");
   document.querySelectorAll("[data-route]").forEach(b=>b.onclick=()=>navigate(b.dataset.route));
   document.querySelector("#notificationCount").textContent=alerts().length;
 }
@@ -206,14 +211,14 @@ function dashboard() {
   const cs=state.projects.map(calc), totalBudget=state.projects.reduce((s,p)=>s+p.budget,0), totalCost=state.projects.reduce((s,p)=>s+p.cost,0);
   const avg=state.projects.length?state.projects.reduce((s,p)=>s+p.actual,0)/state.projects.length:0, delayed=cs.filter(c=>c.spi<1).length, critical=alerts().filter(a=>a.level==="high").length;
   return `
-    <div class="section-head"><div><h2>${greeting()}, Gerson</h2><p>Indicadores consolidados em 23 de julho de 2026.</p></div><div class="actions"><button class="primary-btn" data-action="new-project">+ Novo empreendimento</button></div></div>
+    <div class="section-head"><div><h2>${greeting()}${userFirstName?", "+userFirstName:""}</h2><p>Indicadores consolidados em ${ANALYSIS_DATE.toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"})}.</p></div><div class="actions"><button class="primary-btn" data-action="new-project">+ Novo empreendimento</button></div></div>
     <section class="kpi-grid">
       ${kpi("Obras ativas",state.projects.length,"Todas em execução","▦")}
       ${kpi("Valor contratado",money.format(totalBudget),"Portfólio consolidado","◇")}
-      ${kpi("Avanço médio",number.format(avg)+"%","<span class='delta-up'>↑ 1,8 p.p.</span> no mês","↗","good")}
+      ${kpi("Avanço médio",number.format(avg)+"%","média das obras cadastradas","↗","good")}
       ${kpi("Obras atrasadas",delayed,delayed?"Requerem plano de ação":"Nenhuma obra","⌛","warn")}
       ${kpi("Alertas críticos",critical,"Atualizados automaticamente","!","warn")}
-      ${kpi("Custo realizado",money.format(totalCost),number.format(totalCost/totalBudget*100)+"% do BAC","▤")}
+      ${kpi("Custo realizado",money.format(totalCost),(totalBudget?number.format(totalCost/totalBudget*100)+"% do orçamento":"orçamento total não cadastrado"),"▤")}
     </section>
     <section class="grid-2">
       <div class="panel"><div class="panel-head"><div><h3>Avanço consolidado</h3><p>Planejado, realizado e projeção do portfólio</p></div><div class="mini-legend"><span><i class="legend-dot" style="background:#292b2c"></i>Planejado</span><span><i class="legend-dot" style="background:#ad8a55"></i>Realizado</span></div></div><div class="panel-body"><div class="chart-wrap"><canvas id="mainChart"></canvas></div></div></div>
@@ -243,11 +248,11 @@ function projectPage() {
   const p=project();
   if(!p){setPage("Obras","PORTFÓLIO");return `<div class="panel"><div class="empty">Nenhum empreendimento cadastrado ainda.<br><br><button class="primary-btn" data-action="new-project">+ Novo empreendimento</button></div></div>`;}
   const c=calc(p); setPage(p.name,"DETALHES DA OBRA");
-  const tabs=[["overview","Visão geral"],["curve","Curva S"],["schedule","Cronograma"],["finance","Financeiro"],["diary","Diário"],["documents","Documentos"],["report","Relatórios"]].filter(([id])=>!BETA_HIDDEN_TABS.includes(id));
+  const tabs=[["overview","Visão geral"],["costs","Custos"],["budget","Orçamento"],["quotes","Cotações"],["curve","Curva S"],["schedule","Cronograma"],["finance","Financeiro"],["diary","Diário"],["documents","Documentos"],["report","Relatórios"]].filter(([id])=>!BETA_HIDDEN_TABS.includes(id));
   if(BETA_HIDDEN_TABS.includes(projectTab)) projectTab="overview";
-  let content={overview:projectOverview,curve:curveView,schedule:scheduleView,finance:financeView,diary:diaryView,documents:documentsView,report:reportView}[projectTab](p);
+  let content={overview:projectOverview,costs:GMCustos.costsView,budget:GMCustos.budgetView,quotes:GMCustos.quotesView,curve:curveView,schedule:scheduleView,finance:financeView,diary:diaryView,documents:documentsView,report:reportView}[projectTab](p);
   return `<div class="project-hero"><div><span class="eyebrow">${p.client}</span><h2>${p.name}</h2><p>${p.location} · Responsável: ${p.manager}</p></div><div class="actions">${statusBadge(c.status)}<button class="secondary-btn" data-action="edit-project">Editar</button><button class="ghost-btn" data-action="duplicate-project">Duplicar</button><button class="ghost-btn danger-btn" data-action="delete-project">Excluir</button></div></div>
-  <div class="metric-strip">${metric("Orçamento",money.format(p.budget))}${metric("Planejado",p.planned+"%")}${metric("Realizado",p.actual+"%",c.variance>=0?"delta-up":"delta-down")}${metric("SPI",number.format(c.spi))}${metric("CPI",number.format(c.cpi))}${metric("Dias restantes",c.remaining)}${metric("Conclusão projetada",c.projectedEnd?dateFmt.format(c.projectedEnd):"—")}</div>
+  <div class="metric-strip">${metric("Orçamento",p.budget?money.format(p.budget):"—")}${metric("Planejado",p.planned+"%")}${metric("Realizado",p.actual+"%",c.variance>=0?"delta-up":"delta-down")}${metric("SPI",p.budget?number.format(c.spi):"—")}${metric("CPI",p.budget?number.format(c.cpi):"—")}${metric("Dias restantes",c.remaining)}${metric("Conclusão projetada",c.projectedEnd?dateFmt.format(c.projectedEnd):"—")}</div>
   ${pendingBanner(p)}
   <div class="tabs">${tabs.map(([id,label])=>`<button class="tab ${projectTab===id?"active":""}" data-tab="${id}">${label}</button>`).join("")}</div>${content}`;
 }
@@ -306,7 +311,7 @@ function diaryView(p) {
 function documentsView() { return `<div class="panel"><div class="panel-head"><div><h3>Documentos da obra</h3><p>Projetos, contratos, medições e registros</p></div><button class="primary-btn" data-action="upload-doc">+ Adicionar documento</button></div><div class="panel-body"><div class="cards-grid">${["Contrato e aditivos","Projetos executivos","Medições mensais","Relatórios fotográficos","Licenças e alvarás","Atas de reunião"].map((x,i)=>`<div class="project-card"><div class="project-card-head"><div><h3>▤ ${x}</h3><p>${i+2} arquivos · atualizado recentemente</p></div><button class="icon-btn">›</button></div></div>`).join("")}</div></div></div>`; }
 function reportView(p) {
   const c=calc(p);
-  return `<div class="actions no-print" style="justify-content:flex-end;margin-bottom:12px"><button class="secondary-btn" data-action="print">Imprimir ou salvar como PDF</button></div><article class="report"><div class="report-cover"><div><span class="eyebrow">RELATÓRIO EXECUTIVO</span><h2>${p.name}</h2><p>${p.client} · posição em 23/07/2026</p></div>${statusBadge(c.status)}</div><div class="report-summary"><strong>Resumo executivo</strong><p>${executiveSummary(p)}</p></div><h3>Indicadores principais</h3><div class="metric-strip">${metric("Planejado",p.planned+"%")}${metric("Realizado",p.actual+"%")}${metric("SPI",number.format(c.spi))}${metric("CPI",number.format(c.cpi))}${metric("EAC",money.format(c.eac))}${metric("Projeção",dateFmt.format(c.projectedEnd))}</div><h3>Curva S</h3><div class="chart-wrap"><canvas id="mainChart"></canvas></div><h3>Atividades críticas</h3>${projectTable([p])}<h3>Riscos e ações recomendadas</h3><div class="alert-list">${alertItems(alerts().filter(a=>a.project===p.name).slice(0,4))}</div></article>`;
+  return `<div class="actions no-print" style="justify-content:flex-end;margin-bottom:12px"><button class="secondary-btn" data-action="print">Imprimir ou salvar como PDF</button></div><article class="report"><div class="report-cover"><div><span class="eyebrow">RELATÓRIO EXECUTIVO</span><h2>${p.name}</h2><p>${p.client} · posição em 23/07/2026</p></div>${statusBadge(c.status)}</div><div class="report-summary"><strong>Resumo executivo</strong><p>${executiveSummary(p)}</p></div><h3>Indicadores principais</h3><div class="metric-strip">${metric("Planejado",p.planned+"%")}${metric("Realizado",p.actual+"%")}${metric("SPI",p.budget?number.format(c.spi):"—")}${metric("CPI",p.budget?number.format(c.cpi):"—")}${metric("EAC",money.format(c.eac))}${metric("Projeção",dateFmt.format(c.projectedEnd))}</div><h3>Curva S</h3><div class="chart-wrap"><canvas id="mainChart"></canvas></div><h3>Atividades críticas</h3>${projectTable([p])}<h3>Riscos e ações recomendadas</h3><div class="alert-list">${alertItems(alerts().filter(a=>a.project===p.name).slice(0,4))}</div></article>`;
 }
 function cronogramas() { selectedProjectId=selectedProjectId||"logistico"; projectTab="schedule"; route="project"; return projectPage(); }
 function curva() { projectTab="curve"; route="project"; return projectPage(); }
@@ -320,13 +325,14 @@ function ambienteView() {
 const PROJECT_ROUTES=["dashboard","obras","project","cronogramas","curva","diario","financeiro","documentos","relatorios"];
 function render() {
   if(chart) { chart.destroy(); chart=null; }
-  const views={dashboard,lancamentos:GMUI.inbox,obras,project:projectPage,cronogramas,curva,diario,financeiro,documentos,relatorios,configuracoes:GMUI.settings};
+  const views={dashboard,lancamentos:GMUI.inbox,investidores:GMInvest.view,obras,project:projectPage,cronogramas,curva,diario,financeiro,documentos,relatorios,configuracoes:GMUI.settings};
   if(GMData.remote){
     // Obras vêm do banco. Antes do login nada é carregado.
     if(document.querySelector("#appShell").hidden) return;
     const wait=PROJECT_ROUTES.includes(route||"dashboard")?GMUI.waiting():null;
     if(wait){document.querySelector("#appContent").innerHTML=wait;return;}
     state.projects=GMData.projectViews();
+    document.querySelector("#notificationCount").textContent=alerts().length;
   }
   document.querySelector("#appContent").innerHTML=(views[route]||dashboard)();
   bind();
@@ -346,6 +352,7 @@ function renderChartIfNeeded() {
 }
 function bind() {
   document.querySelectorAll("[data-route]").forEach(b=>b.onclick=()=>navigate(b.dataset.route));
+  if(route==="investidores") GMInvest.bind();
   document.querySelectorAll("[data-open-project]").forEach(b=>b.onclick=e=>{e.stopPropagation();selectedProjectId=b.dataset.openProject;projectTab="overview";navigate("project")});
   document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{projectTab=b.dataset.tab;render()});
   document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{projectView=b.dataset.view;render()});
@@ -379,7 +386,7 @@ function closeModal(){document.querySelector("#modalBackdrop").hidden=true;docum
 function projectModal(p) {
   openModal(p?"Editar obra":"Nova obra",`<form id="projectForm"><div class="form-grid">
   ${field("name","Nome da obra",p?.name||"",true,"full")}${field("client","Cliente",p?.client||"",true)}${field("manager","Responsável",p?.manager||"",true)}
-  ${field("location","Local",p?.location||"",true,"full")}${field("start","Data de início",p?.start||"2026-07-23",true,"","date")}${field("end","Término previsto",p?.end||"2026-12-31",true,"","date")}
+  ${field("location","Local",p?.location||"",true,"full")}${field("start","Data de início",p?.start||TODAY,true,"","date")}${field("end","Término previsto",p?.end||"2026-12-31",true,"","date")}
   ${field("budget","Orçamento total",p?.budget||"",true,"","number")}${field("cost","Custo realizado",p?.cost||0,true,"","number")}${field("planned","Planejado (%)",p?.planned||0,true,"","number")}${field("actual","Realizado (%)",p?.actual||0,true,"","number")}
   </div><div class="form-actions"><button type="button" class="secondary-btn" id="cancelModal">Cancelar</button><button class="primary-btn">Salvar obra</button></div></form>`);
   document.querySelector("#cancelModal").onclick=closeModal;
@@ -388,7 +395,7 @@ function projectModal(p) {
 function field(name,label,value,required=false,klass="",type="text"){return `<div class="field ${klass}"><label for="${name}">${label}</label><input id="${name}" name="${name}" type="${type}" value="${value}" ${required?"required":""}></div>`;}
 function alertModal(){openModal("Central de alertas",`<div class="alert-list">${alertItems(alerts())}</div>`);}
 function costModal(){
-  openModal("Adicionar custo",`<form id="costForm"><div class="form-grid">${field("date","Data","2026-07-23",true,"","date")}<div class="field"><label>Categoria</label><select name="category">${["Mão de obra","Materiais","Equipamentos","Serviços contratados","Transporte","Administração","Imprevistos"].map(x=>`<option>${x}</option>`)}</select></div>${field("supplier","Fornecedor","",true)}${field("description","Descrição","",true)}${field("planned","Valor planejado","",true,"","number")}${field("actual","Valor realizado","",true,"","number")}${field("document","Documento","NF ")}<div class="field"><label>Status</label><select name="status"><option>Pago</option><option>A pagar</option></select></div></div><div class="form-actions"><button class="primary-btn">Adicionar custo</button></div></form>`);
+  openModal("Adicionar custo",`<form id="costForm"><div class="form-grid">${field("date","Data",TODAY,true,"","date")}<div class="field"><label>Categoria</label><select name="category">${["Mão de obra","Materiais","Equipamentos","Serviços contratados","Transporte","Administração","Imprevistos"].map(x=>`<option>${x}</option>`)}</select></div>${field("supplier","Fornecedor","",true)}${field("description","Descrição","",true)}${field("planned","Valor planejado","",true,"","number")}${field("actual","Valor realizado","",true,"","number")}${field("document","Documento","NF ")}<div class="field"><label>Status</label><select name="status"><option>Pago</option><option>A pagar</option></select></div></div><div class="form-actions"><button class="primary-btn">Adicionar custo</button></div></form>`);
   document.querySelector("#costForm").onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),actual=+f.get("actual");state.financials.push({id:Date.now(),project:project().id,date:f.get("date"),category:f.get("category"),supplier:f.get("supplier"),description:f.get("description"),planned:+f.get("planned"),actual,status:f.get("status"),document:f.get("document")});project().cost+=actual;saveState("Custo adicionado e indicadores recalculados.",project());closeModal();renderNav();render();};
 }
 function diaryModal(){
@@ -444,7 +451,19 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeModal();docume
 function showApplication() {
   document.querySelector("#loginScreen").hidden = true;
   document.querySelector("#appShell").hidden = false;
-  if (GMData.remote) { if (GMData.cache) GMUI.reload(); else { renderNav(); render(); } }
+  if (GMData.remote) {
+    if (GMData.cache) GMUI.reload(); else { renderNav(); render(); }
+    GMData.profile().then(p => {
+      isFounder = p?.role === "founder";
+      userFirstName = String(p?.display_name || p?.username || "").split(" ")[0];
+      if (p && p.username !== "gmarcola") {
+        document.querySelector("#profileName").textContent = p.display_name || p.username;
+        document.querySelector("#profileRole").textContent = isFounder ? "Founder" : "Administrador";
+        document.querySelector("#profileAvatar").textContent = (p.display_name || p.username).slice(0, 2).toUpperCase();
+      }
+      renderNav(); render();
+    }).catch(() => {});
+  }
 }
 function showLogin() {
   document.querySelector("#appShell").hidden = true;
@@ -488,6 +507,7 @@ document.querySelector("#profileBtn").onclick = () => {
     sessionStorage.removeItem("gmsync-authenticated");
     localStorage.removeItem("gmsync-remember-login");
     GMData.signOut();
+    GMInvest.forget(); GMCustos.reset(); isFounder = false;
     showLogin();
   }
 };

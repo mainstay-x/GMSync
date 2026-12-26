@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="brand.css">
   <link rel="stylesheet" href="lancamentos.css">
   <link rel="stylesheet" href="empreendimento.css">
+  <link rel="stylesheet" href="custos.css">
 </head>
 <body>
   <section class="login-screen" id="loginScreen">
@@ -81,7 +82,7 @@
           <label class="search global-search"><span>⌕</span><input id="globalSearch" type="search" placeholder="Pesquisar obras, clientes..."></label>
           <button class="icon-btn notification-btn" id="notificationsBtn" aria-label="Notificações">♢<span id="notificationCount">0</span></button>
           <button class="presentation-btn" id="presentationBtn" hidden><span>▶</span> Modo apresentação</button>
-          <button class="profile-btn" id="profileBtn" title="Clique para sair"><span class="avatar"><img src="assets/gerson.jpeg" alt="Foto de Gerson Marçola"></span><span class="profile-copy"><strong>Gerson Marçola</strong><small>Gestor de projetos</small></span><span>⌄</span></button>
+          <button class="profile-btn" id="profileBtn" title="Clique para sair"><span class="avatar" id="profileAvatar"><img src="assets/gerson.jpeg" alt="Foto de Gerson Marçola"></span><span class="profile-copy"><strong id="profileName">Gerson Marçola</strong><small id="profileRole">Gestor de projetos</small></span><span>⌄</span></button>
         </div>
       </header>
       <div class="content" id="appContent"></div>
@@ -100,6 +101,8 @@
   <script src="data.js"></script>
   <script src="lancamentos.js"></script>
   <script src="empreendimento.js"></script>
+  <script src="custos.js"></script>
+  <script src="investidores.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
