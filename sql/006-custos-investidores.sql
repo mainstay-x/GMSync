@@ -1,5 +1,5 @@
 -- GMSync · Custos classificados, orçamento de mão de obra, cotações e área de investidores
--- Rodar depois de 003-empreendimentos.sql.
+-- Rodar depois de 005-plano-de-acao.sql.
 
 -- ---------------------------------------------------------------------------
 -- Papéis: founder e admin veem tudo; investidores só pelo site, nunca pelo WhatsApp

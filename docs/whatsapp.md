@@ -15,7 +15,7 @@ Nada é compartilhado com o COREX: número, conta do WhatsApp, app da Meta e pro
 | `supabase/functions/gmsync-process` | Reprocessa uma mensagem já recebida (chave service_role ou login de administrador; usado pelo botão "Ler de novo") |
 | `sql/002-obras-lancamentos.sql` | Obras, categorias, equipes, lançamentos, itens de nota, mão de obra e permissões |
 | `sql/003-empreendimentos.sql` | Cadastro completo do empreendimento (terreno à entrega) e etapas da obra para a Curva S |
-| `sql/004-custos-investidores.sql` | Unidades, grupos de custo, etapas, orçamento padrão de mão de obra, cotações e área de investidores (founder e admin, com senha digitada nos últimos 15 minutos; só pelo site, fora do WhatsApp) |
+| `sql/006-custos-investidores.sql` | Unidades, grupos de custo, etapas, orçamento padrão de mão de obra, cotações e área de investidores (founder e admin, com senha digitada nos últimos 15 minutos; só pelo site, fora do WhatsApp) |
 | `tools/create_admin.ts` | Cria um login de administrador |
 | `supabase/config.toml` | Publica as funções sem exigir token do Supabase |
 
@@ -101,7 +101,7 @@ Foto, áudio, vídeo e documento são baixados da Meta e guardados no bucket pri
 
 ### 1. Projeto Supabase novo
 1. Em supabase.com, criar um projeto só do GMSync (região São Paulo).
-2. No SQL Editor, rodar `sql/001-whatsapp.sql`, `sql/002-obras-lancamentos.sql`, `sql/003-empreendimentos.sql` e `sql/004-custos-investidores.sql`, nessa ordem, e cadastrar os números autorizados, as obras e as equipes.
+2. No SQL Editor, rodar `sql/001-whatsapp.sql`, `sql/002-obras-lancamentos.sql`, `sql/003-empreendimentos.sql`, `sql/004-aprovacao-corex.sql`, `sql/005-plano-de-acao.sql` e `sql/006-custos-investidores.sql`, nessa ordem, e cadastrar os números autorizados, as obras e as equipes.
 3. Anotar a referência do projeto (o trecho antes de `.supabase.co`).
 
 ### 2. Publicar as funções

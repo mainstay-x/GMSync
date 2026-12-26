@@ -29,7 +29,7 @@ window.GMData = (function () {
   let cache = null;
 
   function empty() {
-    return { projects: [], categories: [], teams: [], senders: [], entries: [], purchases: [], items: [], labor: [], messages: [], stages: [] };
+    return { projects: [], categories: [], teams: [], senders: [], entries: [], purchases: [], items: [], labor: [], messages: [], stages: [], pending: [] };
   }
   function uid() {
     return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
@@ -169,13 +169,14 @@ window.GMData = (function () {
 
   async function loadRemote() {
     const simple = ["projects", "categories", "teams", "senders"];
-    const [lists, entries] = await Promise.all([
+    const entryRows = () => client
+      .from(TABLES.entries)
+      .select("*, purchase:gmsync_purchases(*), items:gmsync_purchase_items(*), labor:gmsync_labor(*)")
+      .order("created_at", { ascending: false });
+    const [lists, entries, photos] = await Promise.all([
       Promise.all(simple.map((name) => client.from(TABLES[name]).select("*").order("name"))),
-      client
-        .from(TABLES.entries)
-        .select("*, purchase:gmsync_purchases(*), items:gmsync_purchase_items(*), labor:gmsync_labor(*)")
-        .order("created_at", { ascending: false })
-        .limit(500),
+      entryRows().neq("kind", "photo").limit(500),
+      entryRows().eq("kind", "photo").limit(1000),
     ]);
     const stuckBefore = new Date(Date.now() - STUCK_MS).toISOString();
     const messages = await client
@@ -188,7 +189,10 @@ window.GMData = (function () {
     fail(messages.error);
     const stages = await client.from(TABLES.stages).select("*").order("position");
     fail(stages.error);
+    const pending = await client.from("gmsync_corex_pending").select("id, prepared, created_at").order("created_at", { ascending: false }).limit(300);
+    fail(pending.error);
     const next = empty();
+    next.pending = pending.data;
     next.messages = messages.data;
     next.stages = stages.data;
     lists.forEach((result, index) => {
@@ -196,7 +200,8 @@ window.GMData = (function () {
       next[simple[index]] = result.data;
     });
     fail(entries.error);
-    for (const row of entries.data) {
+    fail(photos.error);
+    for (const row of [...entries.data, ...photos.data].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))) {
       const { purchase, items, labor, ...entry } = row;
       next.entries.push(entry);
       const purchases = Array.isArray(purchase) ? purchase : purchase ? [purchase] : [];
@@ -360,6 +365,32 @@ window.GMData = (function () {
     return result.data;
   }
 
+  async function approvePending(ids) {
+    fail((await client.rpc("gmsync_corex_approve", { p_ids: ids })).error);
+    await load();
+  }
+  async function rejectPending(ids) {
+    fail((await client.from("gmsync_corex_pending").delete().in("id", ids)).error);
+    await load();
+  }
+
+  async function loadPlan(projectId) {
+    if (!remote) return null;
+    const result = await client.from("gmsync_action_plans").select("plan, created_at").eq("project_id", projectId).maybeSingle();
+    fail(result.error);
+    return result.data;
+  }
+  async function generatePlan(projectId) {
+    if (!remote) throw new Error("O plano de ação só funciona com o banco de dados ligado.");
+    const result = await client.functions.invoke("gmsync-plano", { body: { project_id: projectId } });
+    if (result.error) {
+      let detail = result.error.message;
+      try { detail = (await result.error.context.json()).erro || detail; } catch (_error) { detail = result.error.message; }
+      throw new Error(detail);
+    }
+    return result.data;
+  }
+
   async function signIn(username, password) {
     await ready;
     const email = `${String(username).trim().toLowerCase()}@${LOGIN_DOMAIN}`;
@@ -415,7 +446,7 @@ window.GMData = (function () {
   return {
     remote,
     get cache() { return cache; },
-    load, save, replaceChildren, remove, mediaUrl, reprocess, projectViews, saveProject, signIn, signOut, hasSession, resetDemo,
+    load, save, replaceChildren, remove, approvePending, rejectPending, loadPlan, generatePlan, mediaUrl, reprocess, projectViews, saveProject, signIn, signOut, hasSession, resetDemo,
     profile, reauth, query,
   };
 })();

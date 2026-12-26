@@ -16,7 +16,7 @@ window.GMUI = (function () {
   const TABS = [["inbox", "Caixa de entrada"], ["purchases", "Compras"], ["labor", "Mão de obra"], ["photos", "Fotos"]];
 
   const ui = {
-    tab: "inbox", onlyReview: true, project: "", kind: "", q: "",
+    tab: "inbox", onlyReview: false, project: "", kind: "", q: "",
     settingsTab: "projects", loading: false, error: null,
   };
   let draft = null; // lançamento aberto no detalhe
@@ -70,7 +70,7 @@ window.GMUI = (function () {
     return D.cache ? D.cache.entries.filter((entry) => entry.needs_review).length : 0;
   }
   function pendingCount() {
-    return D.cache ? reviewCount() + (D.cache.messages || []).length : 0;
+    return D.cache ? reviewCount() + (D.cache.messages || []).length + (D.cache.pending || []).length : 0;
   }
 
   /** Garante os dados carregados; enquanto carrega, devolve a tela de espera. */
@@ -170,6 +170,55 @@ window.GMUI = (function () {
       <div class="gm-list">${messages.map(messageCard).join("")}</div></div>`;
   }
 
+  const waitingApproval = () => (D.cache.pending || []).filter((row) => matchesProject(row.prepared.entry));
+
+  function approvalCard({ id, prepared, created_at }) {
+    const { entry, purchase, items = [], labor = [] } = prepared;
+    const kind = KINDS[entry.kind] || KINDS.other;
+    const lines = [
+      purchase?.supplier ? "Fornecedor: " + purchase.supplier : null,
+      ...items.map((item) => item.description + (item.total != null ? ": " + brl(item.total) : "")),
+      ...labor.map((row) => [row.team_heard, row.description].filter(Boolean).join(", ") + (row.amount != null ? ": " + brl(row.amount) : "")),
+    ].filter(Boolean);
+    const amount = entry.kind === "purchase" ? purchase?.total
+      : labor.some((row) => row.amount != null) ? labor.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) : null;
+    const reasons = (entry.review_reasons || []).filter((reason) => reason !== "aguardando aprovação")
+      .map((reason) => `<span class="gm-chip warn">${esc(reason)}</span>`).join("");
+    return `<div class="gm-entry review gm-approval">
+      <span class="gm-kind kind-${esc(entry.kind)}" aria-hidden="true">${kind.icon}</span>
+      <span class="gm-entry-main">
+        <strong>${esc(entry.summary)}</strong>
+        <small>${kind.label} · ${when(created_at)}</small>
+        ${lines.map((line) => `<small class="gm-line">${esc(line)}</small>`).join("")}
+        ${entry.text_content ? `<small class="gm-line">Mensagem: ${esc(entry.text_content)}</small>` : ""}
+        ${reasons ? `<span class="gm-chips">${reasons}</span>` : ""}
+      </span>
+      <span class="gm-entry-side">
+        <span class="gm-chip">${esc(nameOf("projects", entry.project_id) || "Sem obra")}</span>
+        ${amount != null ? `<b>${brl(amount)}</b>` : ""}
+        <span class="gm-approval-actions">
+          ${entry.media_path ? `<a class="ghost-btn" target="_blank" rel="noopener" data-gm-media="${esc(entry.media_path)}">Ver arquivo</a>` : ""}
+          <button class="ghost-btn danger-btn" data-gm="reject" data-id="${esc(id)}">Reprovar</button>
+          <button class="primary-btn" data-gm="approve" data-id="${esc(id)}">Aprovar</button>
+        </span>
+      </span>
+    </div>`;
+  }
+
+  function approvalSection() {
+    const rows = waitingApproval();
+    if (!rows.length) return "";
+    return `<div class="gm-failed-group">
+      <div class="gm-approval-head"><h3>Aguardando aprovação <small>${rows.length}</small></h3><button class="primary-btn" data-gm="approve-all">Aprovar tudo</button></div>
+      <div class="gm-list">${rows.map(approvalCard).join("")}</div></div>`;
+  }
+
+  async function decide(task, message) {
+    await guarded(task, message);
+    renderNav();
+    render();
+  }
+
   function inboxTab() {
     const q = ui.q.trim().toLowerCase();
     const list = D.cache.entries.filter((entry) =>
@@ -192,8 +241,9 @@ window.GMUI = (function () {
         <label class="search"><span>⌕</span><input data-gm-filter="q" type="search" placeholder="Buscar no resumo ou no texto" value="${esc(ui.q)}"></label>
         <button class="primary-btn" data-gm="new">+ Novo lançamento</button>
       </div>
+      ${approvalSection()}
       ${ui.onlyReview ? failedSection() : ""}
-      <div class="gm-list" id="gmList">${list.length ? list.map(entryCard).join("") : `<div class="panel"><div class="empty">${emptyText}</div></div>`}</div>`;
+      <div class="gm-list" id="gmList">${list.length ? list.map(entryCard).join("") : waitingApproval().length ? "" : `<div class="panel"><div class="empty">${emptyText}</div></div>`}</div>`;
   }
 
   function purchasesTab() {
@@ -255,17 +305,62 @@ window.GMUI = (function () {
       <tbody>${table || `<tr><td colspan="6" class="empty">Nenhuma mão de obra lançada ainda.</td></tr>`}</tbody></table></div>`;
   }
 
+  function initials(name) {
+    const words = String(name || "").trim().split(/\s+/).filter(Boolean);
+    return ((words[0]?.[0] || "") + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
+  }
+  function photoCard(entry, showProject) {
+    const sender = nameOf("senders", entry.sender_id);
+    const project = nameOf("projects", entry.project_id);
+    const reasons = entry.needs_review ? (entry.review_reasons || []) : [];
+    return `<button class="gm-photo" data-gm="open" data-id="${esc(entry.id)}" data-gm-media-box>
+        <span class="gm-photo-media">
+          <img alt="${esc(entry.summary)}" loading="lazy" data-gm-media="${esc(entry.media_path)}">
+          ${entry.needs_review ? `<span class="gm-photo-tag review">Para revisar</span>` : ""}
+          ${showProject ? `<span class="gm-photo-tag project">${esc(project || "Sem obra")}</span>` : ""}
+        </span>
+        <span class="gm-photo-body">
+          <strong>${esc(entry.summary)}</strong>
+          <small>${dayLabel(entry.occurred_on)}</small>
+          <span class="gm-photo-sender"><i aria-hidden="true">${esc(sender ? initials(sender) : "–")}</i><span>${sender ? esc(sender) : "Lançado à mão"}</span></span>
+          ${reasons.length ? `<span class="gm-chips">${reasons.map((reason) => `<span class="gm-chip warn">${esc(reason)}</span>`).join("")}</span>` : ""}
+          <span class="gm-photo-cta ${entry.needs_review ? "review" : ""}">${entry.needs_review ? "Revisar" : "Ver"}</span>
+        </span></button>`;
+  }
+  function photoGrid(photos, showProject = false) {
+    return `<div class="gm-gallery">${photos.map((entry) => photoCard(entry, showProject)).join("")}</div>`;
+  }
+
+  /** Galeria de fotos de uma obra. */
+  function gallery(projectId) {
+    const photos = D.cache ? D.cache.entries.filter((entry) => entry.kind === "photo" && entry.media_path && entry.project_id === projectId) : [];
+    requestAnimationFrame(hydrateMedia);
+    return `<div class="panel"><div class="panel-head"><div><h3>Galeria de fotos</h3><p>${photos.length} foto(s)</p></div></div><div class="panel-body">${
+      photos.length ? photoGrid(photos) : `<div class="empty">Nenhuma foto desta obra ainda. Envie pelo WhatsApp do Corex.</div>`}</div></div>`;
+  }
+
   function photosTab() {
     const photos = D.cache.entries.filter((entry) => entry.kind === "photo" && entry.media_path && matchesProject(entry));
     const groups = D.cache.projects.map((p) => ({ id: p.id, name: p.name })).concat([{ id: null, name: "Sem obra" }])
       .map((group) => ({ ...group, photos: photos.filter((entry) => (entry.project_id || null) === group.id) }))
       .filter((group) => group.photos.length);
-    const html = groups.map((group) => `<div class="gm-gallery-group"><h3>${esc(group.name)} <small>${group.photos.length} foto(s)</small></h3><div class="gm-gallery">${
-      group.photos.map((entry) => `<button class="gm-photo" data-gm="open" data-id="${esc(entry.id)}" data-gm-media-box>
-        <img alt="${esc(entry.summary)}" loading="lazy" data-gm-media="${esc(entry.media_path)}">
-        <span><strong>${esc(entry.summary)}</strong><small>${dayLabel(entry.occurred_on)}</small></span></button>`).join("")}</div></div>`).join("");
+    const html = groups.map((group) => `<div class="gm-gallery-group"><h3>${esc(group.name)} <small>${group.photos.length} foto(s)</small></h3>${photoGrid(group.photos, true)}</div>`).join("");
     return `<div class="filter-row gm-toolbar">${projectFilter()}<span class="gm-total">${photos.length} foto(s)</span></div>
       ${html || `<div class="panel"><div class="empty">Nenhuma foto recebida ainda. As fotos enviadas pelo WhatsApp aparecem aqui, separadas por obra.</div></div>`}`;
+  }
+
+  /** Linhas do Financeiro da obra: compras e mão de obra já aprovadas ou conferidas. */
+  function costRows(projectId) {
+    if (!D.cache) return "";
+    return D.cache.entries
+      .filter((entry) => entry.project_id === projectId && !entry.needs_review && (entry.kind === "purchase" || entry.kind === "labor"))
+      .map((entry) => {
+        const purchase = entry.kind === "purchase" ? find("purchases", entry.id, "entry_id") : null;
+        const who = purchase ? purchase.supplier : D.cache.labor.filter((row) => row.entry_id === entry.id)
+          .map((row) => nameOf("teams", row.team_id) || row.team_heard).filter(Boolean).join(", ");
+        const amount = entryAmount(entry);
+        return `<tr class="gm-row" data-gm="open" data-id="${esc(entry.id)}" tabindex="0"><td>${dayLabel(purchase?.purchase_date || entry.occurred_on)}</td><td>${entry.kind === "purchase" ? "Material" : "Mão de obra"}</td><td>${esc(who || "—")}</td><td>${esc(entry.summary)}</td><td>—</td><td>${amount != null ? brl(amount) : "Sem valor"}</td><td>Lançado</td><td>${esc(purchase?.document_number || "—")}</td></tr>`;
+      }).join("");
   }
 
   // ------------------------------------------------------------------ detalhe do lançamento
@@ -622,6 +717,16 @@ window.GMUI = (function () {
       if (await guarded(() => D.remove("entries", draft.entry.id), "Lançamento excluído.")) closeEntry();
       return;
     }
+    if (action === "approve") return decide(() => D.approvePending([id]), "Lançamento aprovado.");
+    if (action === "approve-all") {
+      const ids = waitingApproval().map((row) => row.id);
+      if (!confirm(`Aprovar os ${ids.length} lançamentos?`)) return;
+      return decide(() => D.approvePending(ids), "Lançamentos aprovados.");
+    }
+    if (action === "reject") {
+      if (!confirm("Reprovar e excluir este lançamento? Não dá para desfazer.")) return;
+      return decide(() => D.rejectPending([id]), "Lançamento reprovado.");
+    }
     if (action === "settings-tab") { ui.settingsTab = id; return render(); }
     if (action === "register-new") return registerModal(null);
     if (action === "register-edit") return registerModal(id);
@@ -648,5 +753,5 @@ window.GMUI = (function () {
     if (event.key === "Enter" && event.target.matches?.("tr.gm-row")) openEntry(event.target.dataset.id);
   });
 
-  return { inbox, settings, pendingCount, reload, waiting, clear() { draft = null; } };
+  return { inbox, settings, costRows, gallery, pendingCount, reload, waiting, clear() { draft = null; } };
 })();

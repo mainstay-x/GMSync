@@ -14,7 +14,7 @@ const dateFmt = new Intl.DateTimeFormat("pt-BR");
 const NAV = [
   ["dashboard", "⌂", "Dashboard"], ["lancamentos", "✉", "Lançamentos"], ["obras", "▦", "Obras"], ["cronogramas", "≡", "Cronogramas"],
   ["curva", "⌁", "Curva S"], ["diario", "☷", "Diário de Obra"], ["financeiro", "◇", "Financeiro"], ["investidores", "◈", "Investidores"],
-  ["documentos", "▤", "Documentos"], ["relatorios", "▧", "Relatórios"], ["configuracoes", "⚙", "Configurações"]
+  ["documentos", "▤", "Documentos"], ["relatorios", "▧", "Relatórios"], ["configuracoes", "⚙", "Configurações"], ["siglas", "ⓘ", "Siglas"]
 ].filter(([id]) => !["cronogramas", "curva", "documentos", "relatorios"].includes(id));
 // Telas sem dados reais, ocultas na versão beta (menu e abas da obra).
 const BETA_HIDDEN_TABS = ["curve", "schedule", "documents", "report"];
@@ -206,19 +206,32 @@ function renderNav() {
   document.querySelector("#notificationCount").textContent=alerts().length;
 }
 function kpi(label,value,note,icon="◇",klass="") { return `<div class="kpi-card ${klass}"><div class="kpi-top"><span>${label}</span><span class="kpi-icon">${icon}</span></div><strong class="kpi-value">${value}</strong><div class="kpi-note">${note}</div></div>`; }
+function margemPrevista(projects) {
+  let vgv=0, lucro=0, obras=0;
+  projects.forEach(p => {
+    const c=p.cadastro||{}, v=(Number(c.area_privativa)||0)*(Number(c.preco_m2)||0), obra=Number(p.budget)||Number(c.custo_construcao_est)||0;
+    if(!v||!obra) return;
+    const deducoes=v*((Number(c.despesas_comerciais)||0)+(Number(c.impostos)||0))/100;
+    vgv+=v; lucro+=v-deducoes-obra-(Number(c.valor_terreno)||0)-(Number(c.despesas_incorporacao)||0); obras++;
+  });
+  return obras?{vgv,lucro,margem:lucro/vgv*100}:null;
+}
 function dashboard() {
   setPage("Visão geral","PORTFÓLIO DE OBRAS");
   const cs=state.projects.map(calc), totalBudget=state.projects.reduce((s,p)=>s+p.budget,0), totalCost=state.projects.reduce((s,p)=>s+p.cost,0);
   const avg=state.projects.length?state.projects.reduce((s,p)=>s+p.actual,0)/state.projects.length:0, delayed=cs.filter(c=>c.spi<1).length, critical=alerts().filter(a=>a.level==="high").length;
+  const m=margemPrevista(state.projects);
   return `
     <div class="section-head"><div><h2>${greeting()}${userFirstName?", "+userFirstName:""}</h2><p>Indicadores consolidados em ${ANALYSIS_DATE.toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"})}.</p></div><div class="actions"><button class="primary-btn" data-action="new-project">+ Novo empreendimento</button></div></div>
-    <section class="kpi-grid">
+    <section class="kpi-grid dash">
       ${kpi("Obras ativas",state.projects.length,"Todas em execução","▦")}
       ${kpi("Valor contratado",money.format(totalBudget),"Portfólio consolidado","◇")}
       ${kpi("Avanço médio",number.format(avg)+"%","média das obras cadastradas","↗","good")}
       ${kpi("Obras atrasadas",delayed,delayed?"Requerem plano de ação":"Nenhuma obra","⌛","warn")}
       ${kpi("Alertas críticos",critical,"Atualizados automaticamente","!","warn")}
       ${kpi("Custo realizado",money.format(totalCost),(totalBudget?number.format(totalCost/totalBudget*100)+"% do orçamento":"orçamento total não cadastrado"),"▤")}
+      ${kpi("VGV previsto",m?money.format(m.vgv):"—","Valor geral de vendas","⌁")}
+      ${kpi("Margem prevista (EBITDA)",m?number.format(m.margem)+"%":"—",m?money.format(m.lucro)+" sobre VGV de "+money.format(m.vgv):"Preencha área, preço por m² e orçamento","%",m&&m.margem<0?"warn":"good")}
     </section>
     <section class="grid-2">
       <div class="panel"><div class="panel-head"><div><h3>Avanço consolidado</h3><p>Planejado, realizado e projeção do portfólio</p></div><div class="mini-legend"><span><i class="legend-dot" style="background:#292b2c"></i>Planejado</span><span><i class="legend-dot" style="background:#ad8a55"></i>Realizado</span></div></div><div class="panel-body"><div class="chart-wrap"><canvas id="mainChart"></canvas></div></div></div>
@@ -248,9 +261,9 @@ function projectPage() {
   const p=project();
   if(!p){setPage("Obras","PORTFÓLIO");return `<div class="panel"><div class="empty">Nenhum empreendimento cadastrado ainda.<br><br><button class="primary-btn" data-action="new-project">+ Novo empreendimento</button></div></div>`;}
   const c=calc(p); setPage(p.name,"DETALHES DA OBRA");
-  const tabs=[["overview","Visão geral"],["costs","Custos"],["budget","Orçamento"],["quotes","Cotações"],["curve","Curva S"],["schedule","Cronograma"],["finance","Financeiro"],["diary","Diário"],["documents","Documentos"],["report","Relatórios"]].filter(([id])=>!BETA_HIDDEN_TABS.includes(id));
+  const tabs=[["overview","Visão geral"],["costs","Custos"],["budget","Orçamento"],["quotes","Cotações"],["curve","Curva S"],["schedule","Cronograma"],["finance","Financeiro"],["diary","Diário"],["gallery","Galeria"],["documents","Documentos"],["report","Relatórios"]].filter(([id])=>!BETA_HIDDEN_TABS.includes(id));
   if(BETA_HIDDEN_TABS.includes(projectTab)) projectTab="overview";
-  let content={overview:projectOverview,costs:GMCustos.costsView,budget:GMCustos.budgetView,quotes:GMCustos.quotesView,curve:curveView,schedule:scheduleView,finance:financeView,diary:diaryView,documents:documentsView,report:reportView}[projectTab](p);
+  let content={overview:projectOverview,costs:GMCustos.costsView,budget:GMCustos.budgetView,quotes:GMCustos.quotesView,curve:curveView,schedule:scheduleView,finance:financeView,diary:diaryView,gallery:(p)=>GMUI.gallery(p.id),documents:documentsView,report:reportView}[projectTab](p);
   return `<div class="project-hero"><div><span class="eyebrow">${p.client}</span><h2>${p.name}</h2><p>${p.location} · Responsável: ${p.manager}</p></div><div class="actions">${statusBadge(c.status)}<button class="secondary-btn" data-action="edit-project">Editar</button><button class="ghost-btn" data-action="duplicate-project">Duplicar</button><button class="ghost-btn danger-btn" data-action="delete-project">Excluir</button></div></div>
   <div class="metric-strip">${metric("Orçamento",p.budget?money.format(p.budget):"—")}${metric("Planejado",p.planned+"%")}${metric("Realizado",p.actual+"%",c.variance>=0?"delta-up":"delta-down")}${metric("SPI",p.budget?number.format(c.spi):"—")}${metric("CPI",p.budget?number.format(c.cpi):"—")}${metric("Dias restantes",c.remaining)}${metric("Conclusão projetada",c.projectedEnd?dateFmt.format(c.projectedEnd):"—")}</div>
   ${pendingBanner(p)}
@@ -271,7 +284,41 @@ function projectOverview(p) {
   <div class="panel"><div class="panel-head"><div><h3>Valor agregado</h3><p>Indicadores em 23/07/2026</p></div></div><div class="panel-body"><div class="ranking-list">${[
     ["PV · Valor planejado",money.format(c.pv)],["EV · Valor agregado",money.format(c.ev)],["AC · Custo real",money.format(c.ac)],["Variação de custo",money.format(c.costVariance)],["EAC · Custo final",money.format(c.eac)],["Prazo consumido",number.format(c.consumed)+"%"]
   ].map((x,i)=>`<div class="ranking-item"><span class="rank">${i+1}</span><strong>${x[0]}</strong><span>${x[1]}</span></div>`).join("")}</div></div></div></div>
-  <div class="grid-equal"><div class="panel"><div class="panel-head"><h3>Resumo executivo</h3></div><div class="panel-body"><p>${executiveSummary(p)}</p><button class="primary-btn" data-action="scenario">Simular cenário</button></div></div><div class="panel"><div class="panel-head"><h3>Alertas da obra</h3></div><div class="panel-body"><div class="alert-list">${alertItems(alerts().filter(a=>a.project===p.name).slice(0,3))}</div></div></div></div>`;
+  <div class="panel plan-panel"><div class="panel-head"><h3>Resumo executivo</h3></div><div class="panel-body"><p>${executiveSummary(p)}</p><button class="primary-btn" data-action="scenario">Simular cenário</button></div>${planSection(p)}</div>
+  <div class="panel"><div class="panel-head"><h3>Alertas da obra</h3></div><div class="panel-body"><div class="alert-list">${alertItems(alerts().filter(a=>a.project===p.name).slice(0,3))}</div></div></div>`;
+}
+const planos = {};
+const texto = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const diaBr = v => /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v.split("-").reverse().slice(0,2).join("/") : texto(v || "—");
+function carregarPlano(id) {
+  if(planos[id]) return;
+  planos[id]={loading:true};
+  GMData.loadPlan(id).then(row=>{planos[id]={row}}).catch(error=>{planos[id]={error:error.message}}).then(()=>{ if(route==="project"&&selectedProjectId===id) render(); });
+}
+function gerarPlano(id) {
+  const anterior=planos[id]?.row;
+  planos[id]={row:anterior,gerando:true}; render();
+  GMData.generatePlan(id).then(row=>{planos[id]={row};toast("Plano de ação gerado.")}).catch(error=>{planos[id]={row:anterior,error:error.message}}).then(()=>render());
+}
+function planoDetalhe(row) {
+  const plano=row.plan, tabela=(titulos,linhas)=>`<div class="table-wrap"><table><thead><tr>${titulos.map(t=>`<th>${t}</th>`).join("")}</tr></thead><tbody>${linhas}</tbody></table></div>`;
+  return `<p>${texto(plano.resumo)}</p>
+    ${(plano.acoes||[]).length?`<ul>${plano.acoes.map(a=>`<li>${texto(a)}</li>`).join("")}</ul>`:""}
+    <h4>Próximos 14 dias · previsão para ${texto(plano.local)}</h4>
+    ${tabela(["Dia","Tempo","Atividades","Mão de obra","Material"],(plano.dias||[]).map(d=>`<tr><td><strong>${diaBr(d.data)}</strong><br>${texto(d.semana)}</td><td>${texto(d.chance_chuva??"—")}% chuva<br>${texto(d.chuva_mm??"—")} mm · ${texto(d.temperatura_max??"—")}°</td><td>${texto(d.atividades||"—")}</td><td>${texto(d.mao_de_obra||"—")}</td><td>${texto(d.material||"—")}</td></tr>`).join(""))}
+    <h4>Compras</h4>
+    ${tabela(["Material","Quantidade","Comprar até","Antecedência","Usar em"],(plano.compras||[]).map(c=>`<tr><td>${texto(c.material)}</td><td>${texto(c.quantidade)}</td><td><strong>${diaBr(c.comprar_ate)}</strong></td><td>${texto(c.antecedencia_dias)} dia(s)</td><td>${diaBr(c.usar_em)}</td></tr>`).join(""))}
+    <h4>Profissionais</h4>
+    ${tabela(["Função","Quantidade","Dias"],(plano.profissionais||[]).map(x=>`<tr><td>${texto(x.funcao)}</td><td>${texto(x.quantidade)}</td><td>${texto(x.dias)}</td></tr>`).join(""))}
+    <small>Gerado por IA em ${new Date(row.created_at).toLocaleDateString("pt-BR")}. Quantidades e prazos são estimativas.</small>`;
+}
+function planSection(p) {
+  const c=calc(p);
+  const [cor,titulo]=c.spi<.9?["vermelho","Obra atrasada"]:p.actual>p.planned?["verde","Acima do esperado"]:["amarelo",c.spi<1?"Quase atrasando":"Dentro do esperado"];
+  if(GMData.remote) carregarPlano(p.id);
+  const estado=planos[p.id]||{};
+  const corpo=estado.row?planoDetalhe(estado.row):`<p>${estado.loading?"Carregando…":"Ainda não há plano de ação para esta obra."}</p>`;
+  return `<div class="plan plan-${cor}"><div class="plan-head"><h3>Plano de ação · ${titulo}</h3><button class="secondary-btn" data-action="gerar-plano" ${estado.gerando?"disabled":""}>${estado.gerando?"Gerando, leva até 1 minuto…":estado.row?"Atualizar plano":"Gerar plano com IA"}</button></div>${estado.error?`<p class="plan-erro">${texto(estado.error)}</p>`:""}${corpo}</div>`;
 }
 function executiveSummary(p) {
   const c=calc(p);
@@ -302,7 +349,7 @@ function scheduleView(p) {
 }
 function financeView(p) {
   const entries=state.financials.filter(f=>f.project===p.id);
-  return `<div class="section-head"><div><h2>Controle financeiro</h2><p>Custos, compromissos e projeção da obra.</p></div><button class="primary-btn" data-action="add-cost">+ Novo custo</button></div><div class="kpi-grid">${kpi("Custo realizado",money.format(p.cost),"AC acumulado","◇")}${kpi("Valor agregado",money.format(calc(p).ev),"EV acumulado","↗")}${kpi("CPI",number.format(calc(p).cpi),calc(p).cpi<1?"Acima do valor produzido":"Eficiência positiva","◎",calc(p).cpi<.9?"warn":"good")}${kpi("Projeção final",money.format(calc(p).eac),"Estimate at Completion","⌁")}</div><div class="panel table-wrap"><table><thead><tr><th>Data</th><th>Categoria</th><th>Fornecedor</th><th>Descrição</th><th>Planejado</th><th>Realizado</th><th>Status</th><th>Documento</th></tr></thead><tbody>${entries.map(f=>`<tr><td>${fmtDate(f.date)}</td><td>${f.category}</td><td>${f.supplier}</td><td>${f.description}</td><td>${money.format(f.planned)}</td><td>${money.format(f.actual)}</td><td>${statusBadge(f.status==="Pago"?"Saudável":"Atenção")}</td><td>${f.document}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="section-head"><div><h2>Controle financeiro</h2><p>Custos, compromissos e projeção da obra.</p></div><button class="primary-btn" data-action="add-cost">+ Novo custo</button></div><div class="kpi-grid">${kpi("Custo realizado",money.format(p.cost),"AC acumulado","◇")}${kpi("Valor agregado",money.format(calc(p).ev),"EV acumulado","↗")}${kpi("CPI",number.format(calc(p).cpi),calc(p).cpi<1?"Acima do valor produzido":"Eficiência positiva","◎",calc(p).cpi<.9?"warn":"good")}${kpi("Projeção final",money.format(calc(p).eac),"Estimate at Completion","⌁")}</div><div class="panel table-wrap"><table><thead><tr><th>Data</th><th>Categoria</th><th>Fornecedor</th><th>Descrição</th><th>Planejado</th><th>Realizado</th><th>Status</th><th>Documento</th></tr></thead><tbody>${GMUI.costRows(p.id)}${entries.map(f=>`<tr><td>${fmtDate(f.date)}</td><td>${f.category}</td><td>${f.supplier}</td><td>${f.description}</td><td>${money.format(f.planned)}</td><td>${money.format(f.actual)}</td><td>${statusBadge(f.status==="Pago"?"Saudável":"Atenção")}</td><td>${f.document}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function diaryView(p) {
   const entries=state.diaries.filter(d=>!d.project||d.project===p.id);
@@ -322,10 +369,91 @@ function relatorios() { projectTab="report"; route="project"; return projectPage
 function ambienteView() {
   return `<div class="grid-equal"><div class="panel"><div class="panel-head"><h3>Preferências do ambiente</h3></div><div class="panel-body"><div class="form-grid"><div class="field"><label>Empresa</label><input value="A&M Incorporações"></div><div class="field"><label>Data de análise</label><input value="23/07/2026" disabled></div><div class="field"><label>Moeda</label><select><option>Real brasileiro (BRL)</option></select></div><div class="field"><label>Fuso horário</label><select><option>América/São Paulo</option></select></div></div><div class="form-actions"><button class="primary-btn" data-action="save-settings">Salvar preferências</button></div></div></div><div class="panel"><div class="panel-head"><h3>Dados de demonstração</h3></div><div class="panel-body"><p>Restaure obras, lançamentos e diários para o estado original do protótipo.</p><button class="secondary-btn danger-btn" data-action="reset-demo">Restaurar dados de demonstração</button></div></div></div>`;
 }
-const PROJECT_ROUTES=["dashboard","obras","project","cronogramas","curva","diario","financeiro","documentos","relatorios"];
+const SIGLAS = [
+  ["Indicadores da obra", [
+    ["PV", "Valor planejado: quanto do orçamento já deveria ter sido executado"],
+    ["EV", "Valor agregado: quanto do orçamento corresponde ao que foi feito"],
+    ["AC", "Custo real: quanto já foi gasto"],
+    ["SPI", "Índice de prazo (EV ÷ PV): abaixo de 1 é atraso"],
+    ["CPI", "Índice de custo (EV ÷ AC): abaixo de 1 é gasto acima do produzido"],
+    ["EAC", "Custo final estimado da obra"],
+    ["BAC", "Orçamento total da obra"],
+    ["EBITDA", "Lucro da operação antes de juros, imposto de renda, depreciação e amortização"],
+    ["p.p.", "Pontos percentuais"],
+    ["Curva S", "Gráfico do avanço acumulado da obra ao longo do tempo"]
+  ]],
+  ["Viabilidade e orçamento", [
+    ["VGV", "Valor Geral de Vendas: total esperado com a venda"],
+    ["CUB", "Custo Unitário Básico da construção"],
+    ["BDI", "Benefícios e Despesas Indiretas"],
+    ["VPL", "Valor Presente Líquido"],
+    ["TIR", "Taxa Interna de Retorno"],
+    ["EAP", "Estrutura Analítica do Projeto: divisão da obra em etapas"],
+    ["WBS", "O mesmo que EAP, em inglês"]
+  ]],
+  ["Padrões de construção", [
+    ["R1, R8, R16", "Padrões residenciais do CUB"],
+    ["PP-4", "Prédio popular de 4 pavimentos"],
+    ["CSL", "Comercial, salas e lojas"],
+    ["NBR", "Norma técnica brasileira"]
+  ]],
+  ["Documentos e licenças", [
+    ["SPE", "Sociedade de Propósito Específico"],
+    ["CNPJ", "Cadastro Nacional da Pessoa Jurídica"],
+    ["ART", "Anotação de Responsabilidade Técnica (engenharia)"],
+    ["RRT", "Registro de Responsabilidade Técnica (arquitetura)"],
+    ["LP, LI, LO", "Licenças ambientais prévia, de instalação e de operação"],
+    ["SPT", "Sondagem do solo"],
+    ["CNO", "Cadastro Nacional de Obras"],
+    ["AVCB", "Auto de Vistoria do Corpo de Bombeiros"],
+    ["SPDA", "Sistema de para-raios"],
+    ["CND", "Certidão Negativa de Débitos"],
+    ["IPTU", "Imposto Predial e Territorial Urbano"],
+    ["ITBI", "Imposto sobre Transmissão de Bens Imóveis"],
+    ["RET", "Regime Especial de Tributação"],
+    ["NF", "Nota fiscal"]
+  ]]
+];
+let kpiObra = "";
+function kpiValores(projects) {
+  const cs=projects.map(calc), soma=(f)=>cs.reduce((s,c)=>s+(Number(f(c))||0),0);
+  const bac=projects.reduce((s,p)=>s+(Number(p.budget)||0),0), pv=soma(c=>c.pv), ev=soma(c=>c.ev), ac=soma(c=>c.ac), eac=soma(c=>c.eac);
+  const m=margemPrevista(projects);
+  const spi=pv?ev/pv:null, cpi=ac&&ev?ev/ac:null, desvio=bac?(ev-pv)/bac*100:null;
+  const reais=v=>bac?money.format(v):"—";
+  const cor=(v,verde,amarelo)=>v==null?null:v>=verde?"verde":v>=amarelo?"amarelo":"vermelho";
+  const corSpi=cor(spi,1,.9), corCpi=cor(cpi,1,.9);
+  return {
+    PV:[reais(pv)], EV:[reais(ev),corSpi], AC:[reais(ac),corCpi], BAC:[reais(bac)],
+    SPI:[spi==null?"—":number.format(spi),corSpi], CPI:[cpi==null?"—":number.format(cpi),corCpi],
+    EAC:[reais(eac),bac&&cpi!=null?cor(bac/eac,1,.9):null],
+    "p.p.":[desvio==null?"—":(desvio>0?"+":"")+number.format(desvio)+" p.p.",cor(desvio,0,-5)],
+    "Curva S":[bac?number.format(ev/bac*100)+"% realizado":"—",cor(desvio,0,-5)],
+    VGV:[m?money.format(m.vgv):"—"],
+    EBITDA:[m?number.format(m.margem)+"%":"—",m?cor(m.margem,20,10):null]
+  };
+}
+const FAROL = { verde:["Bom","var(--green)","var(--green-soft)"], amarelo:["Atenção","var(--amber)","var(--amber-soft)"], vermelho:["Crítico","var(--danger)","var(--danger-soft)"] };
+function farol(cor) {
+  if(!cor) return "—";
+  const [texto,frente,fundo]=FAROL[cor];
+  return `<span class="gm-chip" style="background:${fundo};color:${frente}">● ${texto}</span>`;
+}
+function siglasView() {
+  setPage("Siglas","LEGENDA E INDICADORES");
+  if(!state.projects.some(p=>p.id===kpiObra)) kpiObra="";
+  const obras=kpiObra?state.projects.filter(p=>p.id===kpiObra):state.projects;
+  const valores=kpiValores(obras);
+  const filtro=`<div class="filter-row"><select id="kpiObra" aria-label="Obra"><option value="">Todas as obras</option>${state.projects.map(p=>`<option value="${p.id}" ${p.id===kpiObra?"selected":""}>${p.name}</option>`).join("")}</select></div>`;
+  return filtro+SIGLAS.map(([grupo,itens])=>{
+    const kpis=itens.some(([s])=>valores[s]);
+    return `<div class="panel table-wrap"><div class="panel-head"><h3>${grupo}</h3></div><table>${kpis?`<thead><tr><th>Sigla</th><th>O que é</th><th>Índice</th><th>Situação</th></tr></thead>`:""}<tbody>${itens.map(([s,d])=>`<tr><td><strong>${s}</strong></td><td>${d}</td>${kpis?`<td><strong>${valores[s]?.[0]||"—"}</strong></td><td>${farol(valores[s]?.[1])}</td>`:""}</tr>`).join("")}</tbody></table></div>`;
+  }).join("");
+}
+const PROJECT_ROUTES=["siglas","dashboard","obras","project","cronogramas","curva","diario","financeiro","documentos","relatorios"];
 function render() {
   if(chart) { chart.destroy(); chart=null; }
-  const views={dashboard,lancamentos:GMUI.inbox,investidores:GMInvest.view,obras,project:projectPage,cronogramas,curva,diario,financeiro,documentos,relatorios,configuracoes:GMUI.settings};
+  const views={dashboard,lancamentos:GMUI.inbox,investidores:GMInvest.view,obras,project:projectPage,cronogramas,curva,diario,financeiro,documentos,relatorios,configuracoes:GMUI.settings,siglas:siglasView};
   if(GMData.remote){
     // Obras vêm do banco. Antes do login nada é carregado.
     if(document.querySelector("#appShell").hidden) return;
@@ -336,7 +464,34 @@ function render() {
   }
   document.querySelector("#appContent").innerHTML=(views[route]||dashboard)();
   bind();
+  animateEntry();
   requestAnimationFrame(renderChartIfNeeded);
+}
+// A entrada animada roda só ao trocar de tela; filtros e edições redesenham sem animar.
+let shownView=null;
+function animateEntry() {
+  const content=document.querySelector("#appContent"), view=[route||"dashboard",route==="project"?selectedProjectId+projectTab:""].join(":");
+  const changed=view!==shownView&&!document.querySelector("#appShell").hidden;
+  content.classList.toggle("view-enter",changed);
+  if(!changed) return;
+  if(view.split(":")[0]!==(shownView||"").split(":")[0]) content.scrollTop=0;
+  shownView=view;
+  if(!matchMedia("(prefers-reduced-motion: reduce)").matches) content.querySelectorAll(".kpi-value").forEach(countUp);
+}
+function countUp(node) {
+  const text=node.textContent, match=text.match(/\d[\d.]*(?:,\d+)?/);
+  if(!match) return;
+  const decimals=(match[0].split(",")[1]||"").length, target=Number(match[0].replace(/\./g,"").replace(",","."));
+  if(!target) return;
+  const fmt=new Intl.NumberFormat("pt-BR",{minimumFractionDigits:decimals,maximumFractionDigits:decimals});
+  const start=performance.now(), duration=1200;
+  const step=now=>{
+    if(!node.isConnected) return;
+    const t=clamp((now-start)/duration,0,1);
+    node.textContent=t<1?text.replace(match[0],fmt.format(target*(1-Math.pow(1-t,3)))):text;
+    if(t<1) requestAnimationFrame(step);
+  };
+  step(start);
 }
 function renderChartIfNeeded() {
   const canvas=document.querySelector("#mainChart"); if(!canvas||typeof Chart==="undefined") return;
@@ -348,7 +503,7 @@ function renderChartIfNeeded() {
     {label:"Planejado",data:s.plan,borderColor:"#292b2c",backgroundColor:"rgba(41,43,44,.06)",borderWidth:2.5,tension:.38,pointRadius:2},
     {label:"Realizado",data:s.actual,borderColor:"#ad8a55",backgroundColor:"rgba(173,138,85,.08)",borderWidth:2.5,tension:.38,pointRadius:3},
     {label:"Projetado",data:s.projected,borderColor:"#2e806b",borderDash:[6,5],borderWidth:2,tension:.38,pointRadius:1}
-  ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{legend:{position:"bottom",labels:{usePointStyle:true,boxWidth:7,color:"#72716d",font:{family:"Inter",size:10}}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${financial?money.format(c.raw):number.format(c.raw)+"%"}`,afterBody:ctx=>ctx.length>1&&!financial?`Desvio: ${number.format((ctx.find(x=>x.dataset.label==="Realizado")?.raw||0)-(ctx.find(x=>x.dataset.label==="Planejado")?.raw||0))} p.p.`:""}}},scales:{y:{beginAtZero:true,max:financial?undefined:100,ticks:{callback:v=>financial?`${Math.round(v/1000)} mil`:v+"%",color:"#97958f"},grid:{color:"#e9e7e1"}},x:{ticks:{color:"#97958f"},grid:{display:false}}}}});
+  ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{legend:{position:"bottom",labels:{usePointStyle:true,boxWidth:7,color:"#4a4843",font:{family:"Inter",size:10}}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${financial?money.format(c.raw):number.format(c.raw)+"%"}`,afterBody:ctx=>ctx.length>1&&!financial?`Desvio: ${number.format((ctx.find(x=>x.dataset.label==="Realizado")?.raw||0)-(ctx.find(x=>x.dataset.label==="Planejado")?.raw||0))} p.p.`:""}}},scales:{y:{beginAtZero:true,max:financial?undefined:100,ticks:{callback:v=>financial?`${Math.round(v/1000)} mil`:v+"%",color:"#4a4843"},grid:{color:"rgba(74,61,41,.16)"}},x:{ticks:{color:"#4a4843"},grid:{display:false}}}}});
 }
 function bind() {
   document.querySelectorAll("[data-route]").forEach(b=>b.onclick=()=>navigate(b.dataset.route));
@@ -360,6 +515,7 @@ function bind() {
   document.querySelectorAll(".stage-status").forEach(input=>input.onchange=()=>updateStageStatus(Number(input.dataset.index),input.value==="true"));
   const ps=document.querySelector("#projectSearch"), sf=document.querySelector("#statusFilter");
   if(ps) { const filter=()=>{const q=ps.value.toLowerCase(),s=sf.value;const items=state.projects.filter(p=>(p.name+" "+p.client+" "+p.manager).toLowerCase().includes(q)&&(!s||calc(p).status===s));document.querySelector("#projectResults").innerHTML=renderProjectResults(items);bindProjectOpen();}; ps.oninput=filter; sf.onchange=filter; }
+  const ko=document.querySelector("#kpiObra"); if(ko) ko.onchange=()=>{kpiObra=ko.value;render()};
   const ct=document.querySelector("#curveType"); if(ct) ct.onchange=renderChartIfNeeded;
 }
 function bindProjectOpen(){document.querySelectorAll("[data-open-project]").forEach(b=>b.onclick=e=>{e.stopPropagation();selectedProjectId=b.dataset.openProject;projectTab="overview";navigate("project")});}
@@ -376,6 +532,7 @@ function actions(action) {
   if(action==="add-diary") return diaryModal();
   if(action==="report"){selectedProjectId="logistico";projectTab="report";return navigate("project");}
   if(action==="print") return window.print();
+  if(action==="gerar-plano"){gerarPlano(project().id);return;}
   if(action==="reset-demo"){if(confirm("Restaurar todos os dados de demonstração?")){state=clone(DEMO);saveState("Dados restaurados.");renderNav();render();}return;}
   if(action==="save-settings") return toast("Preferências salvas.");
   if(action==="add-activity") return toast("Use a edição direta para atualizar o cronograma.");
@@ -465,6 +622,7 @@ function showApplication() {
       renderNav(); render();
     }).catch(() => {});
   }
+  else animateEntry();
 }
 function showLogin() {
   document.querySelector("#appShell").hidden = true;
