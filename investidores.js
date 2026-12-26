@@ -45,7 +45,7 @@ window.GMInvest = (function () {
   }
 
   function lockScreen(role) {
-    if (role !== "founder") {
+    if (role !== "founder" && role !== "admin") {
       return `<div class="panel"><div class="empty">Área restrita.</div></div>`;
     }
     return `<div class="panel iv-lock"><div class="panel-body">

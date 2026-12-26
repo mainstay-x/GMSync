@@ -2,7 +2,7 @@
 -- Rodar depois de 003-empreendimentos.sql.
 
 -- ---------------------------------------------------------------------------
--- Papéis: founder vê tudo, inclusive investidores; admin vê tudo menos investidores
+-- Papéis: founder e admin veem tudo; investidores só pelo site, nunca pelo WhatsApp
 -- ---------------------------------------------------------------------------
 alter table public.gmsync_profiles drop constraint if exists gmsync_profiles_role_check;
 alter table public.gmsync_profiles add constraint gmsync_profiles_role_check
@@ -18,10 +18,10 @@ returns boolean language sql stable security definer set search_path = public as
   select exists (select 1 from public.gmsync_profiles where user_id = auth.uid() and role = 'founder');
 $$;
 
--- Área de investidores: founder que digitou a senha nos últimos 15 minutos.
+-- Área de investidores: founder ou admin que digitou a senha nos últimos 15 minutos.
 create or replace function public.gmsync_investor_unlocked()
 returns boolean language sql stable security definer set search_path = public as $$
-  select public.gmsync_is_founder() and exists (
+  select public.gmsync_is_admin() and exists (
     select 1 from jsonb_array_elements(coalesce(auth.jwt() -> 'amr', '[]'::jsonb)) a
     where a ->> 'method' = 'password'
       and (a ->> 'timestamp')::bigint > extract(epoch from now())::bigint - 900
@@ -165,7 +165,7 @@ create table if not exists public.gmsync_quote_items (
 create index if not exists gmsync_quote_items_quote_idx on public.gmsync_quote_items (quote_id);
 
 -- ---------------------------------------------------------------------------
--- Investidores (fora do WhatsApp; só o founder, com senha digitada há pouco)
+-- Investidores (fora do WhatsApp; founder e admin, com senha digitada há pouco)
 -- ---------------------------------------------------------------------------
 create table if not exists public.gmsync_investors (
   id          uuid primary key default gen_random_uuid(),

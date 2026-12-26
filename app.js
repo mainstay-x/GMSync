@@ -195,9 +195,9 @@ function navigate(to, id) {
   document.querySelector("#sidebar").classList.remove("open");
   renderNav(); render();
 }
-let isFounder = false;
+let canSeeInvestors = false;
 let userFirstName = GMData.remote ? "" : "Gerson";
-const visibleNav = () => NAV.filter(([id]) => id !== "investidores" || isFounder);
+const visibleNav = () => NAV.filter(([id]) => id !== "investidores" || canSeeInvestors);
 function renderNav() {
   const html = visibleNav().map(([id,icon,label])=>`<button class="nav-item ${route===id||(route==="project"&&id==="obras")?"active":""}" data-route="${id}"><span class="nav-icon">${icon}</span><span class="nav-label">${label}</span>${id==="lancamentos"&&GMUI.pendingCount()?`<span class="gm-count">${GMUI.pendingCount()}</span>`:""}</button>`).join("");
   document.querySelector("#mainNav").innerHTML=html;
@@ -454,7 +454,8 @@ function showApplication() {
   if (GMData.remote) {
     if (GMData.cache) GMUI.reload(); else { renderNav(); render(); }
     GMData.profile().then(p => {
-      isFounder = p?.role === "founder";
+      const isFounder = p?.role === "founder";
+      canSeeInvestors = isFounder || p?.role === "admin";
       userFirstName = String(p?.display_name || p?.username || "").split(" ")[0];
       if (p && p.username !== "gmarcola") {
         document.querySelector("#profileName").textContent = p.display_name || p.username;
@@ -507,7 +508,7 @@ document.querySelector("#profileBtn").onclick = () => {
     sessionStorage.removeItem("gmsync-authenticated");
     localStorage.removeItem("gmsync-remember-login");
     GMData.signOut();
-    GMInvest.forget(); GMCustos.reset(); isFounder = false;
+    GMInvest.forget(); GMCustos.reset(); canSeeInvestors = false;
     showLogin();
   }
 };

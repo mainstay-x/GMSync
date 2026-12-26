@@ -15,7 +15,7 @@ Nada é compartilhado com o COREX: número, conta do WhatsApp, app da Meta e pro
 | `supabase/functions/gmsync-process` | Reprocessa uma mensagem já recebida (chave service_role ou login de administrador; usado pelo botão "Ler de novo") |
 | `sql/002-obras-lancamentos.sql` | Obras, categorias, equipes, lançamentos, itens de nota, mão de obra e permissões |
 | `sql/003-empreendimentos.sql` | Cadastro completo do empreendimento (terreno à entrega) e etapas da obra para a Curva S |
-| `sql/004-custos-investidores.sql` | Unidades, grupos de custo, etapas, orçamento padrão de mão de obra, cotações e área de investidores (só founder, com senha digitada nos últimos 15 minutos; fora do WhatsApp) |
+| `sql/004-custos-investidores.sql` | Unidades, grupos de custo, etapas, orçamento padrão de mão de obra, cotações e área de investidores (founder e admin, com senha digitada nos últimos 15 minutos; só pelo site, fora do WhatsApp) |
 | `tools/create_admin.ts` | Cria um login de administrador |
 | `supabase/config.toml` | Publica as funções sem exigir token do Supabase |
 
