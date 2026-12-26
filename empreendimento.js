@@ -319,7 +319,7 @@ window.GMWizard = (function () {
     const min = [], plan = [];
     STEPS.forEach((step, index) => {
       visibleFields(step, c).forEach((f) => {
-        if (f.req && !filled(c[f.name])) (f.req === MIN ? min : plan).push({ step: index, label: f.label });
+        if (f.req && !filled(c[f.name])) (f.req === MIN ? min : plan).push({ step: index, label: f.label, name: f.name, type: f.type || "text", options: f.options || null });
       });
     });
     const planIndex = STEPS.findIndex((s) => s.id === "planejamento");
@@ -626,5 +626,14 @@ window.GMWizard = (function () {
     }
   });
 
-  return { open, openPending, pending, phaseLabel };
+  /** Campos simples que faltam no cadastro (sem a tabela de etapas). */
+  function missingFields(p) {
+    const x = pending(p);
+    return [...x.min, ...x.plan].filter((i) => i.name);
+  }
+  function cadastroOf(p) {
+    return JSON.parse(JSON.stringify(p.cadastro || fromLegacy(p)));
+  }
+
+  return { open, openPending, pending, phaseLabel, missingFields, cadastroOf, toProject };
 })();

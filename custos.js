@@ -40,6 +40,11 @@ window.GMCustos = (function () {
     byProject[id] = { budget, quotes, quoteItems };
   }
 
+  async function ensureLoaded(id) {
+    if (!byProject[id] || byProject[id].error || !catalog) await loadProject(id);
+    return byProject[id];
+  }
+
   function ensure(id) {
     if (!GMData.remote) return "demo";
     if (byProject[id] && catalog) return "ok";
@@ -58,6 +63,22 @@ window.GMCustos = (function () {
   }
   const amount = (n, unit) => `${qty.format(Number(n) || 0)} ${unitLabel(unit)}`;
 
+  const NF_GROUPS = ["material", "equipamentos", "despesa_operacional"];
+  /** O que falta em uma linha de custo, calculado a partir dos próprios dados. */
+  function autoReasons(line) {
+    const out = [];
+    if (line.quantity == null || line.quantity === "") out.push("quantidade não informada");
+    if (!line.unit) out.push("unidade não informada");
+    else if (line.unit === "lote") out.push("comprado como lote: detalhar as peças e quantidades");
+    else if (catalog && !catalog.units[line.unit]) out.push(`unidade "${line.unit}" fora da lista`);
+    if (line.unit_price == null || line.unit_price === "") out.push("valor unitário não informado");
+    if (!line.who) out.push(line.kind === "labor" ? "equipe ou profissional não informado" : "fornecedor não informado");
+    if (line.kind === "purchase" && NF_GROUPS.includes(line.group) && !line.document) out.push("nota fiscal não informada");
+    if (!line.group) out.push("grupo de custo não informado");
+    if (!line.stage) out.push("etapa da obra não informada");
+    return out;
+  }
+
   /** Linhas de custo realizadas da obra, a partir dos lançamentos. */
   function costLines(projectId) {
     const cache = GMData.cache;
@@ -66,21 +87,29 @@ window.GMCustos = (function () {
     const lines = [];
     for (const entry of entries) {
       const purchase = cache.purchases.find((p) => p.entry_id === entry.id);
+      const base = { entry, entryId: entry.id, owner: entry.owner || "", note: entry.review_note || "", manual: entry.review_reasons || [] };
       for (const item of cache.items.filter((i) => i.entry_id === entry.id)) {
         lines.push({
+          ...base, kind: "purchase", lineId: item.id,
           date: purchase?.purchase_date || entry.occurred_on, description: item.description, quantity: item.quantity, unit: item.unit,
           unit_price: item.unit_price, total: Number(item.total) || 0, group: item.group_code, stage: item.stage_code,
-          house: item.house, who: purchase?.supplier, review: entry.needs_review, reasons: entry.review_reasons || [],
+          house: item.house, who: purchase?.supplier || "", document: purchase?.document_number || "",
         });
       }
       for (const labor of cache.labor.filter((l) => l.entry_id === entry.id)) {
         const team = cache.teams.find((t) => t.id === labor.team_id);
         lines.push({
+          ...base, kind: "labor", lineId: labor.id,
           date: entry.occurred_on, description: labor.description, quantity: labor.quantity, unit: labor.unit,
           unit_price: labor.unit_price, total: Number(labor.amount) || 0, group: labor.group_code || "mao_de_obra", stage: labor.stage_code,
-          house: labor.house, who: team?.name || labor.team_heard, review: entry.needs_review, reasons: entry.review_reasons || [],
+          house: labor.house, who: team?.name || labor.team_heard || "", document: "",
         });
       }
+    }
+    for (const line of lines) {
+      line.auto = autoReasons(line);
+      line.reasons = [...line.manual, ...line.auto];
+      line.review = line.reasons.length > 0;
     }
     return lines.sort((a, b) => String(a.date).localeCompare(String(b.date)));
   }
@@ -138,7 +167,7 @@ window.GMCustos = (function () {
       .join("");
     const detail = lines.map((l) => `<tr class="${l.review ? "cx-review" : ""}">
       <td>${day(l.date)}</td>
-      <td><div class="table-main"><strong>${esc(l.description)}</strong><span>${esc(l.who || "Fornecedor não informado")}${l.house ? ` · Casa ${esc(l.house)}` : ""}</span>${l.reasons.length ? `<span class="cx-reasons">${l.reasons.map(esc).join(" · ")}</span>` : ""}</div></td>
+      <td><div class="table-main"><strong>${esc(l.description)}</strong><span>${esc(l.who || (l.kind === "labor" ? "Equipe não informada" : "Fornecedor não informado"))}${l.document ? ` · NF ${esc(l.document)}` : ""}${l.house ? ` · Casa ${esc(l.house)}` : ""}</span>${l.reasons.length ? `<span class="cx-reasons">Falta: ${l.reasons.map(esc).join(" · ")}${l.owner ? ` — responsável: ${esc(l.owner)}` : ""}</span>` : ""}${l.note ? `<span class="cx-sub">Resposta: ${esc(l.note)}</span>` : ""}</div></td>
       <td class="num">${l.quantity != null ? amount(l.quantity, l.unit) : `<span class="cx-flag">sem quantidade</span>`}</td>
       <td class="num">${l.unit_price != null ? brl.format(l.unit_price) : "—"}</td>
       <td class="num"><strong>${brl.format(l.total)}</strong></td>
@@ -265,5 +294,5 @@ window.GMCustos = (function () {
     Object.keys(byProject).forEach((k) => delete byProject[k]);
   }
 
-  return { costsView, budgetView, quotesView, reset, costLines };
+  return { costsView, budgetView, quotesView, reset, costLines, autoReasons, ensureLoaded, data: (id) => byProject[id], catalog: () => catalog };
 })();
