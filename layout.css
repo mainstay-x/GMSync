@@ -1,0 +1,21 @@
+:root { --radius: 12px; --radius-ctl: 8px; --radius-tag: 6px; }
+
+#appShell .panel, #appShell .kpi-card, #appShell .project-card, #appShell .metric, #appShell .alert-item,
+#appShell .timeline-card, #appShell .gm-entry, #appShell .gm-photo, #appShell .gm-source-image,
+#appShell .gm-audio-demo, #appShell .gm-source-empty, #appShell .gm-review-banner, #appShell .gm-hint,
+#appShell .gm-section .table-wrap, #appShell .gm-failed, #appShell .wz-pending, .modal,
+.modal .wz-summary div, .modal .wz-box, .modal .wz-calc { border-radius: var(--radius); }
+
+#appShell .nav-item, #appShell .tabs, #appShell .search, #appShell .icon-btn, #appShell .avatar,
+#appShell .primary-btn, #appShell .secondary-btn, #appShell .ghost-btn, #appShell .gm-segment,
+#appShell .kpi-icon, #appShell .gm-kind, #appShell input, #appShell select, #appShell textarea,
+#appShell button:not(.tab):not(.nav-item), .modal input, .modal select, .modal textarea,
+.modal button:not(.wz-step), .modal .wz-step, .toast { border-radius: var(--radius-ctl); }
+
+#appShell .tab { border-radius: 6px; }
+
+#appShell .status, #appShell .gm-chip, #appShell .gm-count, #appShell .wz-chip, .modal .wz-req,
+.modal .gm-chip, .modal .status { border-radius: var(--radius-tag); }
+
+#appShell .primary-btn, .modal .primary-btn { box-shadow: 0 6px 16px rgba(35, 34, 30, .16); }
+#appShell .primary-btn:hover, .modal .primary-btn:hover { box-shadow: 0 8px 20px rgba(35, 34, 30, .2); }
