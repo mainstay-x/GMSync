@@ -395,9 +395,40 @@ window.GMData = (function () {
     await ready;
     const email = `${String(username).trim().toLowerCase()}@${LOGIN_DOMAIN}`;
     const result = await client.auth.signInWithPassword({ email, password });
+    if (!result.error) profileCache = null;
     return !result.error;
   }
+  /** Perfil de quem entrou: usuário e papel (founder, admin, viewer). */
+  let profileCache = null;
+  async function profile() {
+    if (!remote) return { username: "gerson", role: "admin" };
+    if (profileCache) return profileCache;
+    await ready;
+    const { data: auth } = await client.auth.getUser();
+    if (!auth?.user) return null;
+    const result = await client.from("gmsync_profiles").select("username, display_name, role").eq("user_id", auth.user.id).maybeSingle();
+    fail(result.error);
+    profileCache = result.data;
+    return profileCache;
+  }
+  /** Pede a senha de novo (área de investidores). */
+  async function reauth(password) {
+    const me = await profile();
+    if (!me) return false;
+    return signIn(me.username, password);
+  }
+  /** Consulta direta ao banco, para as telas que leem tabelas próprias. */
+  async function query(table, build) {
+    await ready;
+    let request = client.from(table).select("*");
+    if (build) request = build(request);
+    const result = await request;
+    fail(result.error);
+    return result.data;
+  }
+
   async function signOut() {
+    profileCache = null;
     await ready;
     if (client) await client.auth.signOut();
   }
@@ -416,5 +447,6 @@ window.GMData = (function () {
     remote,
     get cache() { return cache; },
     load, save, replaceChildren, remove, approvePending, rejectPending, loadPlan, generatePlan, mediaUrl, reprocess, projectViews, saveProject, signIn, signOut, hasSession, resetDemo,
+    profile, reauth, query,
   };
 })();
