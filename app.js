@@ -458,7 +458,34 @@ function render() {
   }
   document.querySelector("#appContent").innerHTML=(views[route]||dashboard)();
   bind();
+  animateEntry();
   requestAnimationFrame(renderChartIfNeeded);
+}
+// A entrada animada roda só ao trocar de tela; filtros e edições redesenham sem animar.
+let shownView=null;
+function animateEntry() {
+  const content=document.querySelector("#appContent"), view=[route||"dashboard",route==="project"?selectedProjectId+projectTab:""].join(":");
+  const changed=view!==shownView&&!document.querySelector("#appShell").hidden;
+  content.classList.toggle("view-enter",changed);
+  if(!changed) return;
+  if(view.split(":")[0]!==(shownView||"").split(":")[0]) content.scrollTop=0;
+  shownView=view;
+  if(!matchMedia("(prefers-reduced-motion: reduce)").matches) content.querySelectorAll(".kpi-value").forEach(countUp);
+}
+function countUp(node) {
+  const text=node.textContent, match=text.match(/\d[\d.]*(?:,\d+)?/);
+  if(!match) return;
+  const decimals=(match[0].split(",")[1]||"").length, target=Number(match[0].replace(/\./g,"").replace(",","."));
+  if(!target) return;
+  const fmt=new Intl.NumberFormat("pt-BR",{minimumFractionDigits:decimals,maximumFractionDigits:decimals});
+  const start=performance.now(), duration=1200;
+  const step=now=>{
+    if(!node.isConnected) return;
+    const t=clamp((now-start)/duration,0,1);
+    node.textContent=t<1?text.replace(match[0],fmt.format(target*(1-Math.pow(1-t,3)))):text;
+    if(t<1) requestAnimationFrame(step);
+  };
+  step(start);
 }
 function renderChartIfNeeded() {
   const canvas=document.querySelector("#mainChart"); if(!canvas||typeof Chart==="undefined") return;
@@ -575,6 +602,7 @@ function showApplication() {
   document.querySelector("#loginScreen").hidden = true;
   document.querySelector("#appShell").hidden = false;
   if (GMData.remote) { if (GMData.cache) GMUI.reload(); else { renderNav(); render(); } }
+  else animateEntry();
 }
 function showLogin() {
   document.querySelector("#appShell").hidden = true;

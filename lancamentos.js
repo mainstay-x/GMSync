@@ -305,10 +305,30 @@ window.GMUI = (function () {
       <tbody>${table || `<tr><td colspan="6" class="empty">Nenhuma mão de obra lançada ainda.</td></tr>`}</tbody></table></div>`;
   }
 
-  function photoGrid(photos) {
-    return `<div class="gm-gallery">${photos.map((entry) => `<button class="gm-photo" data-gm="open" data-id="${esc(entry.id)}" data-gm-media-box>
-        <img alt="${esc(entry.summary)}" loading="lazy" data-gm-media="${esc(entry.media_path)}">
-        <span><strong>${esc(entry.summary)}</strong><small>${dayLabel(entry.occurred_on)}</small></span></button>`).join("")}</div>`;
+  function initials(name) {
+    const words = String(name || "").trim().split(/\s+/).filter(Boolean);
+    return ((words[0]?.[0] || "") + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
+  }
+  function photoCard(entry, showProject) {
+    const sender = nameOf("senders", entry.sender_id);
+    const project = nameOf("projects", entry.project_id);
+    const reasons = entry.needs_review ? (entry.review_reasons || []) : [];
+    return `<button class="gm-photo" data-gm="open" data-id="${esc(entry.id)}" data-gm-media-box>
+        <span class="gm-photo-media">
+          <img alt="${esc(entry.summary)}" loading="lazy" data-gm-media="${esc(entry.media_path)}">
+          ${entry.needs_review ? `<span class="gm-photo-tag review">Para revisar</span>` : ""}
+          ${showProject ? `<span class="gm-photo-tag project">${esc(project || "Sem obra")}</span>` : ""}
+        </span>
+        <span class="gm-photo-body">
+          <strong>${esc(entry.summary)}</strong>
+          <small>${dayLabel(entry.occurred_on)}</small>
+          <span class="gm-photo-sender"><i aria-hidden="true">${esc(sender ? initials(sender) : "–")}</i><span>${sender ? esc(sender) : "Lançado à mão"}</span></span>
+          ${reasons.length ? `<span class="gm-chips">${reasons.map((reason) => `<span class="gm-chip warn">${esc(reason)}</span>`).join("")}</span>` : ""}
+          <span class="gm-photo-cta ${entry.needs_review ? "review" : ""}">${entry.needs_review ? "Revisar" : "Ver"}</span>
+        </span></button>`;
+  }
+  function photoGrid(photos, showProject = false) {
+    return `<div class="gm-gallery">${photos.map((entry) => photoCard(entry, showProject)).join("")}</div>`;
   }
 
   /** Galeria de fotos de uma obra. */
@@ -324,7 +344,7 @@ window.GMUI = (function () {
     const groups = D.cache.projects.map((p) => ({ id: p.id, name: p.name })).concat([{ id: null, name: "Sem obra" }])
       .map((group) => ({ ...group, photos: photos.filter((entry) => (entry.project_id || null) === group.id) }))
       .filter((group) => group.photos.length);
-    const html = groups.map((group) => `<div class="gm-gallery-group"><h3>${esc(group.name)} <small>${group.photos.length} foto(s)</small></h3>${photoGrid(group.photos)}</div>`).join("");
+    const html = groups.map((group) => `<div class="gm-gallery-group"><h3>${esc(group.name)} <small>${group.photos.length} foto(s)</small></h3>${photoGrid(group.photos, true)}</div>`).join("");
     return `<div class="filter-row gm-toolbar">${projectFilter()}<span class="gm-total">${photos.length} foto(s)</span></div>
       ${html || `<div class="panel"><div class="empty">Nenhuma foto recebida ainda. As fotos enviadas pelo WhatsApp aparecem aqui, separadas por obra.</div></div>`}`;
   }
