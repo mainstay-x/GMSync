@@ -13,7 +13,7 @@ const dateFmt = new Intl.DateTimeFormat("pt-BR");
 
 const NAV = [
   ["dashboard", "⌂", "Dashboard"], ["lancamentos", "✉", "Lançamentos"], ["obras", "▦", "Obras"], ["cronogramas", "≡", "Cronogramas"],
-  ["curva", "⌁", "Curva S"], ["diario", "☷", "Diário de Obra"], ["financeiro", "◇", "Financeiro"], ["investidores", "◈", "Investidores"],
+  ["curva", "⌁", "Curva S"], ["diario", "☷", "Diário de Obra"], ["financeiro", "◇", "Financeiro"], ["investidores", "◈", "Investidores"], ["conversas", "✆", "Conversas"],
   ["documentos", "▤", "Documentos"], ["relatorios", "▧", "Relatórios"], ["configuracoes", "⚙", "Configurações"], ["siglas", "ⓘ", "Siglas"]
 ].filter(([id]) => !["cronogramas", "curva", "documentos", "relatorios"].includes(id));
 // Telas sem dados reais, ocultas na versão beta (menu e abas da obra).
@@ -191,13 +191,15 @@ function progress(value, planned) { return `<div class="progress ${value < plann
 function setPage(title, eyebrow="GESTÃO DE OBRAS") { document.querySelector("#pageTitle").textContent=title; document.querySelector("#breadcrumb").textContent=eyebrow; }
 function navigate(to, id) {
   if(route==="investidores"&&to!=="investidores") GMInvest.lock();
+  if(route==="conversas"&&to!=="conversas") GMChats.lock();
   route=to; if(id) selectedProjectId=id;
   document.querySelector("#sidebar").classList.remove("open");
   renderNav(); render();
 }
 let canSeeInvestors = false;
+let canSeeChats = false;
 let userFirstName = GMData.remote ? "" : "Gerson";
-const visibleNav = () => NAV.filter(([id]) => id !== "investidores" || canSeeInvestors);
+const visibleNav = () => NAV.filter(([id]) => (id !== "investidores" || canSeeInvestors) && (id !== "conversas" || canSeeChats));
 function renderNav() {
   const html = visibleNav().map(([id,icon,label])=>`<button class="nav-item ${route===id||(route==="project"&&id==="obras")?"active":""}" data-route="${id}"><span class="nav-icon">${icon}</span><span class="nav-label">${label}</span>${id==="lancamentos"&&GMUI.pendingCount()?`<span class="gm-count">${GMUI.pendingCount()}</span>`:""}</button>`).join("");
   document.querySelector("#mainNav").innerHTML=html;
@@ -459,7 +461,7 @@ function siglasView() {
 const PROJECT_ROUTES=["siglas","dashboard","obras","project","cronogramas","curva","diario","financeiro","documentos","relatorios"];
 function render() {
   if(chart) { chart.destroy(); chart=null; }
-  const views={dashboard,lancamentos:GMUI.inbox,investidores:GMInvest.view,obras,project:projectPage,cronogramas,curva,diario,financeiro,documentos,relatorios,configuracoes:GMUI.settings,siglas:siglasView};
+  const views={dashboard,lancamentos:GMUI.inbox,investidores:GMInvest.view,conversas:GMChats.view,obras,project:projectPage,cronogramas,curva,diario,financeiro,documentos,relatorios,configuracoes:GMUI.settings,siglas:siglasView};
   if(GMData.remote){
     // Obras vêm do banco. Antes do login nada é carregado.
     if(document.querySelector("#appShell").hidden) return;
@@ -514,6 +516,7 @@ function renderChartIfNeeded() {
 function bind() {
   document.querySelectorAll("[data-route]").forEach(b=>b.onclick=()=>navigate(b.dataset.route));
   if(route==="investidores") GMInvest.bind();
+  if(route==="conversas") GMChats.bind();
   document.querySelectorAll("[data-open-project]").forEach(b=>b.onclick=e=>{e.stopPropagation();selectedProjectId=b.dataset.openProject;projectTab="overview";navigate("project")});
   document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{projectTab=b.dataset.tab;render()});
   document.querySelectorAll("[data-fin]").forEach(b=>b.onclick=()=>{financeSection=b.dataset.fin;render()});
@@ -622,6 +625,7 @@ function showApplication() {
     GMData.profile().then(p => {
       const isFounder = p?.role === "founder";
       canSeeInvestors = isFounder || p?.role === "admin";
+      canSeeChats = isFounder;
       userFirstName = String(p?.display_name || p?.username || "").split(" ")[0];
       if (p && p.username !== "gmarcola") {
         document.querySelector("#profileName").textContent = p.display_name || p.username;
@@ -676,6 +680,8 @@ document.querySelector("#profileBtn").onclick = () => {
     localStorage.removeItem("gmsync-remember-login");
     GMData.signOut();
     GMInvest.forget(); GMCustos.reset(); canSeeInvestors = false;
+    GMChats.lock(); canSeeChats = false;
+    if (route === "conversas") route = "dashboard";
     showLogin();
   }
 };

@@ -391,6 +391,17 @@ window.GMData = (function () {
     return result.data;
   }
 
+  /** Conversas do WhatsApp com quem usa o GMSync (só o founder, com a senha digitada há pouco). */
+  async function conversations() {
+    const result = await client.functions.invoke("gmsync-conversas", { body: {} });
+    if (result.error) {
+      let detail = result.error.message;
+      try { detail = (await result.error.context.json()).erro || detail; } catch (_error) { detail = result.error.message; }
+      throw new Error(detail);
+    }
+    return result.data.conversas;
+  }
+
   async function signIn(username, password) {
     await ready;
     const email = `${String(username).trim().toLowerCase()}@${LOGIN_DOMAIN}`;
@@ -454,6 +465,6 @@ window.GMData = (function () {
     remote,
     get cache() { return cache; },
     load, save, replaceChildren, remove, approvePending, rejectPending, loadPlan, generatePlan, mediaUrl, reprocess, projectViews, saveProject, signIn, signOut, hasSession, resetDemo,
-    profile, reauth, query, patch,
+    profile, reauth, query, patch, conversations,
   };
 })();

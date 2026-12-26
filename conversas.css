@@ -1,0 +1,19 @@
+.cv-actions { display: flex; gap: 8px; }
+.cv-grid { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 14px; align-items: start; }
+.cv-list { padding: 8px; display: grid; gap: 4px; }
+.cv-item { display: grid; gap: 3px; justify-items: start; width: 100%; padding: 12px; border: 0; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; }
+.cv-item.active { background: rgba(189, 167, 128, .32); }
+.cv-item > span:not(.cv-window) { color: var(--muted); font-size: 12px; }
+.cv-window { padding: 3px 8px; border-radius: 6px; background: rgba(74, 61, 41, .12); color: var(--muted); font-size: 11px; font-weight: 600; }
+.cv-window.open { background: var(--green-soft); color: #1c604b; }
+.cv-thread { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; padding: 18px; overflow-y: auto; }
+.cv-bubble { max-width: min(78%, 620px); padding: 10px 14px; border-radius: 14px; }
+.cv-bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cv-bubble small { display: block; margin-top: 4px; font-size: 11px; opacity: .8; }
+.cv-bubble.in { align-self: flex-start; background: #fff; }
+.cv-bubble.out { align-self: flex-end; background: #292b2c; color: #fff; }
+@media (max-width: 760px) {
+  .cv-grid { grid-template-columns: minmax(0, 1fr); }
+  .cv-bubble { max-width: 90%; }
+  .cv-chat .panel-head { flex-wrap: wrap; gap: 8px; }
+}
